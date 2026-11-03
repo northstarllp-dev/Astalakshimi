@@ -33,7 +33,7 @@ not in chat history.
 | `APITXT_CHANNEL`             | `sms`                                                                             | |
 | `APITXT_COUNTRY`             | `91`                                                                              | |
 | `APITXT_TEMPLATE_ID`         | (your verified DLT template id — leave blank for default config)                  | Optional. |
-| `NEXT_PUBLIC_CASHFREE_ENVIRONMENT` | `sandbox` or `production`                                                   | Web SDK mode when checkout is wired. Payment secrets stay on the API. |
+| PhonePe keys | API `.env` on EC2, not Vercel | Checkout redirects to the URL the API returns. The browser has no PhonePe environment variable. |
 | `AWS_REGION`                 | `ap-south-1`                                                                      | **Server-only** (no `NEXT_PUBLIC_`). Used by S3 presign. |
 | `AWS_ACCESS_KEY_ID`          | IAM → Users → Security credentials → rotate                                         | Rotated — paste the new one. |
 | `AWS_SECRET_ACCESS_KEY`      | Same as above                                                                     | Rotated. |
@@ -76,7 +76,7 @@ Don't override these on Vercel — the platform controls them:
 
 ```text
 1. Rotate AWS keys in IAM.
-2. Rotate Cashfree live secret in the merchant dashboard (API `.env` on EC2, not Vercel).
+2. Rotate the PhonePe client secret in the merchant dashboard (API `.env` on EC2, not Vercel). Keep sandbox credentials until UAT sign-off.
 3. Rotate JWT_SECRET (generate new, paste to env).
 4. Paste all rotated secrets into Vercel Production.
 5. Redeploy.

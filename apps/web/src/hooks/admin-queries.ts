@@ -176,8 +176,11 @@ export function useAdminProfileQuery(id: string) {
       if (!p) return null
       return {
         ...p,
-        selfiePhoto: getMediaUrl(p.selfieS3Key),
-        govtIdPhoto: getMediaUrl(p.govtIdS3Key),
+        // Backend omits these when a member never uploaded verification
+        // documents. Guard them so the review page shows "No verification
+        // document uploaded." instead of a media-URL fallback image.
+        selfiePhoto: p.selfieS3Key ? getMediaUrl(p.selfieS3Key) : null,
+        govtIdPhoto: p.govtIdS3Key ? getMediaUrl(p.govtIdS3Key) : null,
         horoscopeUrl: p.horoscopeS3Key ? getMediaUrl(p.horoscopeS3Key) : null,
         photos: p.photos ? p.photos.map((ph: any) => ({
           ...ph,

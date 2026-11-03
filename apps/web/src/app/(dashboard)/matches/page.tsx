@@ -277,6 +277,10 @@ function MutualTab({
             if (!open) setUnlockTarget(null)
           }}
           profileId={unlockTarget}
+          onUnlocked={() => {
+            setUnlockTarget(null)
+            onGoToUnlocked()
+          }}
           access={
             usage
               ? {

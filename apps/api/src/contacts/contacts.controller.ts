@@ -48,6 +48,9 @@ export class ContactsController {
     if (!orderId) {
       throw new BadRequestException('Missing paid unlock verification details');
     }
+    if (orderId.length > 200) {
+      throw new BadRequestException('Invalid paid unlock verification details');
+    }
     return this.contactsService.verifyPaidUnlock(user.userId, targetProfileId, orderId);
   }
 }

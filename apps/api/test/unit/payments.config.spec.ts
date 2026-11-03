@@ -6,30 +6,40 @@ describe('payments.config fail-fast', () => {
     jest.resetModules();
   });
 
-  it('throws when client id or secret is missing', async () => {
-    process.env.CASHFREE_CLIENT_ID = '';
-    process.env.CASHFREE_CLIENT_SECRET = '';
+  it('throws when client id, secret, or version is missing', async () => {
+    process.env.PHONEPE_CLIENT_ID = '';
+    process.env.PHONEPE_CLIENT_SECRET = '';
+    process.env.PHONEPE_CLIENT_VERSION = '';
     const { default: register } = await import('../../src/config/payments.config');
-    expect(() => register()).toThrow(/CASHFREE_CLIENT_ID and CASHFREE_CLIENT_SECRET are required/);
+    expect(() => register()).toThrow(/PHONEPE_CLIENT_ID, PHONEPE_CLIENT_SECRET, and PHONEPE_CLIENT_VERSION/);
   });
 
   it('throws when environment is invalid', async () => {
-    process.env.CASHFREE_CLIENT_ID = 'id';
-    process.env.CASHFREE_CLIENT_SECRET = 'secret';
-    process.env.CASHFREE_ENVIRONMENT = 'stage';
+    process.env.PHONEPE_CLIENT_ID = 'id';
+    process.env.PHONEPE_CLIENT_SECRET = 'secret';
+    process.env.PHONEPE_CLIENT_VERSION = '1';
+    process.env.PHONEPE_ENVIRONMENT = 'stage';
     const { default: register } = await import('../../src/config/payments.config');
-    expect(() => register()).toThrow('CASHFREE_ENVIRONMENT must be "sandbox" or "production".');
+    expect(() => register()).toThrow('PHONEPE_ENVIRONMENT must be "sandbox" or "production".');
+  });
+
+  it('throws when the client version is not a number', async () => {
+    process.env.PHONEPE_CLIENT_ID = 'id';
+    process.env.PHONEPE_CLIENT_SECRET = 'secret';
+    process.env.PHONEPE_CLIENT_VERSION = 'abc';
+    const { default: register } = await import('../../src/config/payments.config');
+    expect(() => register()).toThrow(/PHONEPE_CLIENT_ID, PHONEPE_CLIENT_SECRET, and PHONEPE_CLIENT_VERSION/);
   });
 
   it('loads sandbox defaults when keys are present', async () => {
-    process.env.CASHFREE_CLIENT_ID = 'id';
-    process.env.CASHFREE_CLIENT_SECRET = 'secret';
-    process.env.CASHFREE_ENVIRONMENT = 'sandbox';
-    process.env.CASHFREE_API_VERSION = '2025-01-01';
+    process.env.PHONEPE_CLIENT_ID = 'id';
+    process.env.PHONEPE_CLIENT_SECRET = 'secret';
+    process.env.PHONEPE_CLIENT_VERSION = '1';
+    process.env.PHONEPE_ENVIRONMENT = 'sandbox';
     const { default: register } = await import('../../src/config/payments.config');
     const cfg = register();
-    expect(cfg.cashfreeClientId).toBe('id');
-    expect(cfg.cashfreeApiVersion).toBe('2025-01-01');
-    expect(cfg.cashfreeEnvironment).toBe('sandbox');
+    expect(cfg.phonepeClientId).toBe('id');
+    expect(cfg.phonepeClientVersion).toBe(1);
+    expect(cfg.phonepeEnvironment).toBe('sandbox');
   });
 });

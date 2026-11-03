@@ -15,4 +15,20 @@ describe("resolveMediaPath / getMediaUrl", () => {
     expect(url).toContain("profiles")
     expect(url).toContain("c.jpg")
   })
+
+  it("passes presigned S3 URLs through unchanged (admin photo display relies on this)", () => {
+    const signed =
+      "https://ashtalakshimi-media.s3.ap-south-1.amazonaws.com/profiles/u1/photos/a.jpg?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Signature=abc123"
+    expect(getMediaUrl(signed)).toBe(signed)
+
+    const vaultSigned =
+      "https://ashtalakshimi-verification.s3.ap-south-1.amazonaws.com/verifications/u1/selfie-1.jpg?X-Amz-Signature=def456"
+    expect(getMediaUrl(vaultSigned)).toBe(vaultSigned)
+  })
+
+  it("falls back to the placeholder for an empty/undefined media value", () => {
+    expect(getMediaUrl(undefined)).toBe("/images/logo-lakshmi.png")
+    expect(getMediaUrl(null)).toBe("/images/logo-lakshmi.png")
+    expect(getMediaUrl("")).toBe("/images/logo-lakshmi.png")
+  })
 })

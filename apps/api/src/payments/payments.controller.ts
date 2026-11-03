@@ -1,19 +1,9 @@
-import {
-  Controller,
-  Post,
-  Get,
-  Body,
-  UseGuards,
-  Req,
-  Headers,
-  UnauthorizedException,
-  Logger,
-} from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
+import { Controller, Post, Get, Body, UseGuards, Req, Headers, UnauthorizedException } from '@nestjs/common';
 import { SkipThrottle } from '@nestjs/throttler';
 import type { Request } from 'express';
 import { PaymentsService } from './payments.service';
 import { JwtAuthGuard } from '../common/guards/auth.guard';
+import { Roles } from '../common/decorators/roles.decorator';
 import { AllowUnverified } from '../common/decorators/allow-unverified.decorator';
 import { Public } from '../common/decorators/public.decorator';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
@@ -33,7 +23,6 @@ const createRefundSchema = z.object({
   paymentId: z.string().uuid(),
   refundAmountPaise: z.number().int().positive(),
   refundNote: z.string().max(500).optional(),
-  refundSpeed: z.enum(['STANDARD', 'INSTANT']).optional(),
 });
 
 type RawBodyRequest = Request & { rawBody?: Buffer };
@@ -42,12 +31,7 @@ type RawBodyRequest = Request & { rawBody?: Buffer };
 @AllowUnverified()
 @Controller('payments')
 export class PaymentsController {
-  private readonly logger = new Logger(PaymentsController.name);
-
-  constructor(
-    private readonly paymentsService: PaymentsService,
-    private readonly configService: ConfigService,
-  ) {}
+  constructor(private readonly paymentsService: PaymentsService) {}
 
   @Post('orders')
   createOrder(
@@ -75,6 +59,9 @@ export class PaymentsController {
     return this.paymentsService.getUserInvoices(user.userId);
   }
 
+  // Merchant-initiated refunds are a staff/dispute action, not self-service.
+  // The global EnrollmentGuard enforces this role metadata on the route.
+  @Roles('admin')
   @Post('refunds')
   createRefund(
     @CurrentUser() user: UserSession,
@@ -83,7 +70,6 @@ export class PaymentsController {
       paymentId: string;
       refundAmountPaise: number;
       refundNote?: string;
-      refundSpeed?: 'STANDARD' | 'INSTANT';
     },
   ) {
     return this.paymentsService.createRefund({
@@ -94,28 +80,12 @@ export class PaymentsController {
 
   @Public()
   @SkipThrottle()
-  @Post('webhook/cashfree')
+  @Post('webhook/phonepe')
   async webhook(@Req() req: RawBodyRequest, @Headers() headers: Record<string, string>) {
-    if (this.configService.get('payments.webhookIpAllowlistEnabled') === true) {
-      const allowlist = this.configService.get<string[]>('payments.cashfreeWebhookIps') ?? [];
-      const ip = this.extractClientIp(req);
-      if (allowlist.length > 0 && !allowlist.includes(ip)) {
-        this.logger.warn(`Webhook from non-allowlisted IP: ${ip}`);
-        throw new UnauthorizedException('IP not allowed');
-      }
-    }
-
     const rawBody = req.rawBody;
     if (!rawBody || rawBody.length === 0) {
       throw new UnauthorizedException('Missing webhook body');
     }
     return this.paymentsService.handleWebhook(rawBody, headers);
-  }
-
-  private extractClientIp(req: Request): string {
-    const xf = req.headers['x-forwarded-for'];
-    if (typeof xf === 'string' && xf.length > 0) return xf.split(',')[0].trim();
-    if (Array.isArray(xf) && xf[0]) return xf[0].split(',')[0].trim();
-    return req.ip || '';
   }
 }

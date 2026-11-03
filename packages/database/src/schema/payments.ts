@@ -13,7 +13,7 @@ import { users } from './users';
 import { plans } from './plans';
 import { profiles } from './profiles';
 
-export const paymentProviderEnum = pgEnum('payment_provider', ['cashfree']);
+export const paymentProviderEnum = pgEnum('payment_provider', ['cashfree', 'phonepe']);
 export const paymentStatusEnum = pgEnum('payment_status', [
   'created',
   'authorized',
@@ -40,7 +40,7 @@ export const payments = pgTable(
     }),
     amountPaise: integer('amount_paise').notNull(),
     currency: varchar('currency', { length: 3 }).default('INR').notNull(),
-    provider: paymentProviderEnum('provider').default('cashfree').notNull(),
+    provider: paymentProviderEnum('provider').default('phonepe').notNull(),
     providerOrderId: varchar('provider_order_id', { length: 100 }).unique(),
     providerSessionId: varchar('provider_session_id', { length: 255 }).unique(),
     providerPaymentId: varchar('provider_payment_id', { length: 100 }).unique(),

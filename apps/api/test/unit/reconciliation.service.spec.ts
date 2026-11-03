@@ -11,9 +11,11 @@ describe('ReconciliationService', () => {
   let paymentsService: {
     reconcileOrder: jest.Mock;
     flagDiscrepancy: jest.Mock;
+    lastStatusCheck: jest.Mock;
+    syncOpenRefunds: jest.Mock;
   };
 
-  const createdAt = (minutesAgo: number) => new Date(Date.now() - minutesAgo * 60_000);
+  const createdAt = (msAgo: number) => new Date(Date.now() - msAgo);
 
   function selectReturning(rows: unknown[]) {
     const q: Record<string, jest.Mock> = {
@@ -32,64 +34,69 @@ describe('ReconciliationService', () => {
   }
 
   beforeEach(() => {
-    mockDb = {
-      select: jest.fn(),
-    };
+    mockDb = { select: jest.fn() };
     paymentsService = {
       reconcileOrder: jest.fn(),
       flagDiscrepancy: jest.fn().mockResolvedValue(undefined),
+      lastStatusCheck: jest.fn().mockReturnValue(null),
+      syncOpenRefunds: jest.fn().mockResolvedValue(undefined),
     };
     service = new ReconciliationService(mockDb as any, paymentsService as unknown as PaymentsService);
   });
 
-  it('skips orders newer than 5 minutes by only querying older created rows', async () => {
-    mockDb.select.mockReturnValue(selectReturning([]));
-    await service.reconcileStuckOrders();
+  it('does not call PhonePe before the first 20 second slot', async () => {
+    mockDb.select.mockReturnValue(selectReturning([
+      { id: 'pay-new', providerOrderId: 'pp_new', createdAt: createdAt(10_000) },
+    ]));
+    await service.reconcilePendingOrders();
     expect(paymentsService.reconcileOrder).not.toHaveBeenCalled();
+    expect(paymentsService.flagDiscrepancy).not.toHaveBeenCalled();
   });
 
-  it('flags orders stuck more than 24 hours for manual review', async () => {
-    const old = {
-      id: 'pay-old',
-      providerOrderId: 'cf_old',
-      createdAt: createdAt(25 * 60),
+  it('polls an order once the first slot is due', async () => {
+    const due = {
+      id: 'pay-due',
+      providerOrderId: 'pp_due',
+      createdAt: createdAt(25_000),
     };
-    mockDb.select.mockReturnValue(selectReturning([old]));
-    await service.reconcileStuckOrders();
-    expect(paymentsService.flagDiscrepancy).toHaveBeenCalledWith(
-      'pay-old',
-      null,
-      'payment stuck >24h — needs manual review',
-    );
+    mockDb.select.mockReturnValue(selectReturning([due]));
+    paymentsService.reconcileOrder.mockResolvedValue({ pending: true, status: 'PENDING' });
+    await service.reconcilePendingOrders();
+    expect(paymentsService.reconcileOrder).toHaveBeenCalledWith(due);
+    expect(paymentsService.flagDiscrepancy).not.toHaveBeenCalled();
+  });
+
+  it('stops polling after expireAfter and does not auto-refund or flag a 30 minute stall', async () => {
+    mockDb.select.mockReturnValue(selectReturning([
+      { id: 'pay-old', providerOrderId: 'pp_old', createdAt: createdAt(3_700_000) },
+    ]));
+    await service.reconcilePendingOrders();
     expect(paymentsService.reconcileOrder).not.toHaveBeenCalled();
+    expect(paymentsService.flagDiscrepancy).not.toHaveBeenCalled();
   });
 
-  it('flags pending orders older than 30 minutes', async () => {
-    const stuck = {
-      id: 'pay-stuck',
-      providerOrderId: 'cf_stuck',
-      createdAt: createdAt(40),
-    };
-    mockDb.select.mockReturnValue(selectReturning([stuck]));
-    paymentsService.reconcileOrder.mockResolvedValue({ pending: true, status: 'ACTIVE' });
-    await service.reconcileStuckOrders();
-    expect(paymentsService.reconcileOrder).toHaveBeenCalledWith(stuck);
-    expect(paymentsService.flagDiscrepancy).toHaveBeenCalledWith(
-      'pay-stuck',
-      null,
-      'payment stuck >30 min',
-    );
-  });
-
-  it('logs captured and failed outcomes without extra discrepancy', async () => {
+  it('flags a reconciliation error and logs a capture without an extra discrepancy', async () => {
     const paid = {
       id: 'pay-paid',
-      providerOrderId: 'cf_paid',
-      createdAt: createdAt(10),
+      providerOrderId: 'pp_paid',
+      createdAt: createdAt(25_000),
     };
     mockDb.select.mockReturnValue(selectReturning([paid]));
     paymentsService.reconcileOrder.mockResolvedValue({ captured: true });
-    await service.reconcileStuckOrders();
+    await service.reconcilePendingOrders();
     expect(paymentsService.flagDiscrepancy).not.toHaveBeenCalled();
+
+    paymentsService.reconcileOrder.mockRejectedValue(new Error('status down'));
+    await service.reconcilePendingOrders();
+    expect(paymentsService.flagDiscrepancy).toHaveBeenCalledWith(
+      'pay-paid',
+      null,
+      'reconciliation error: status down',
+    );
+  });
+
+  it('asks the payments service to finish open refunds', async () => {
+    await service.reconcileOpenRefunds();
+    expect(paymentsService.syncOpenRefunds).toHaveBeenCalled();
   });
 });

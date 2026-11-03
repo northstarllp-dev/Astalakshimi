@@ -55,6 +55,7 @@ function CheckoutInner() {
     await queryClient.invalidateQueries({ queryKey: queryKeys.invoices })
     await queryClient.invalidateQueries({ queryKey: queryKeys.paid })
     await queryClient.invalidateQueries({ queryKey: queryKeys.contactUsage })
+    await queryClient.invalidateQueries({ queryKey: queryKeys.interestUsage })
     await queryClient.invalidateQueries({ queryKey: queryKeys.unlockedContacts })
     setPaying(false)
     setDone(true)
@@ -82,19 +83,19 @@ function CheckoutInner() {
           order = await apiClient.payments.createOrder(plan.id);
         }
 
-        const { openCashfreeCheckout } = await import("@/lib/cashfree");
-        const cfResult = await openCashfreeCheckout({
-           paymentSessionId: order.paymentSessionId || order.payment_session_id,
-           redirectTarget: "_modal"
-        });
-
-        if (cfResult && "error" in cfResult) {
-           throw new Error(cfResult.error.message || "Payment cancelled or failed.");
+        if (!order.redirectUrl) {
+          throw new Error("Payment could not be started.")
         }
-        
-        await new Promise(r => setTimeout(r, 1000));
-        await finishCheckout();
-        return;
+        const targetId = params.get("targetProfileId")
+        sessionStorage.setItem(
+          "astalakshimi.phonepeCheckout",
+          JSON.stringify({
+            orderId: order.orderId,
+            targetProfileId: order.targetProfileId || targetId,
+          }),
+        )
+        window.location.assign(order.redirectUrl)
+        return
       }
 
       const order = await apiClient.payments.createOrder(plan.id)
@@ -188,7 +189,7 @@ function CheckoutInner() {
               </Button>
               <p className="mt-3 text-center text-[11px] text-muted-foreground">
                 {isPaidPlan
-                  ? "Secure payments powered by Cashfree."
+                  ? "Secure payments powered by PhonePe."
                   : "You can switch plans later from the plans page."}
               </p>
             </>

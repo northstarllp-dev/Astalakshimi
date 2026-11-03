@@ -1,6 +1,6 @@
-process.env.CASHFREE_CLIENT_ID ||= 'test_client_id';
-process.env.CASHFREE_CLIENT_SECRET ||= 'test_client_secret';
-process.env.CASHFREE_ENVIRONMENT ||= 'sandbox';
-process.env.CASHFREE_API_VERSION ||= '2025-01-01';
-process.env.CASHFREE_WEBHOOK_SECRET ||= 'test_webhook_secret';
-process.env.PAYMENTS_WEBHOOK_IP_ALLOWLIST_ENABLED ||= 'false';
+process.env.PHONEPE_CLIENT_ID ||= 'test_client_id';
+process.env.PHONEPE_CLIENT_SECRET ||= 'test_client_secret';
+process.env.PHONEPE_CLIENT_VERSION ||= '1';
+process.env.PHONEPE_ENVIRONMENT ||= 'sandbox';
+process.env.PHONEPE_WEBHOOK_USERNAME ||= 'test_webhook_user';
+process.env.PHONEPE_WEBHOOK_PASSWORD ||= 'test_webhook_password';

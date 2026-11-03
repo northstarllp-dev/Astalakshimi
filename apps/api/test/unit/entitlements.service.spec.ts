@@ -220,7 +220,13 @@ describe('Feature 4: Entitlements - EntitlementsService (Unit Tests)', () => {
           limit: jest.fn().mockResolvedValue([{ phone: '9876543210' }]),
         });
 
-      mockDb.insert.mockReturnValue({ values: jest.fn().mockResolvedValue(undefined) });
+      mockDb.insert.mockReturnValue({
+        values: jest.fn().mockReturnValue({
+          onConflictDoNothing: jest.fn().mockReturnValue({
+            returning: jest.fn().mockResolvedValue([{ id: 'unlock-row-1' }]),
+          }),
+        }),
+      });
 
       const result = await entitlementsService.unlockContactWithQuota('user-1', 'target-1');
 
@@ -323,6 +329,48 @@ describe('Feature 4: Entitlements - EntitlementsService (Unit Tests)', () => {
       expect(mockDb.insert).not.toHaveBeenCalled();
     });
 
+    it('treats a concurrent duplicate insert as already unlocked without burning quota', async () => {
+      jest.spyOn(entitlementsService, 'isContactUnlocked').mockResolvedValue(false);
+      jest.spyOn(entitlementsService, 'getContactUnlockStatus').mockResolvedValue({
+        canUnlockWithQuota: true,
+        remaining: 2,
+        limit: 3,
+      } as any);
+
+      mockDb.select
+        .mockReturnValueOnce({
+          from: jest.fn().mockReturnThis(),
+          where: jest.fn().mockReturnThis(),
+          limit: jest.fn().mockResolvedValue([{ id: 'viewer-1' }]),
+        })
+        .mockReturnValueOnce({
+          from: jest.fn().mockReturnThis(),
+          where: jest.fn().mockReturnThis(),
+          limit: jest.fn().mockResolvedValue([{ id: 'target-1', userId: 'owner-1' }]),
+        })
+        .mockReturnValueOnce({
+          from: jest.fn().mockReturnThis(),
+          where: jest.fn().mockReturnThis(),
+          limit: jest.fn().mockResolvedValue([{ phone: '9876543210' }]),
+        });
+
+      // The unique pair index swallowed the duplicate insert.
+      mockDb.insert.mockReturnValue({
+        values: jest.fn().mockReturnValue({
+          onConflictDoNothing: jest.fn().mockReturnValue({
+            returning: jest.fn().mockResolvedValue([]),
+          }),
+        }),
+      });
+
+      const result = await entitlementsService.unlockContactWithQuota('user-1', 'target-1');
+
+      expect(result.success).toBe(true);
+      expect(result.alreadyUnlocked).toBe(true);
+      expect(result.contactPhone).toBe('9876543210');
+      expect(result.remaining).toBe(2);
+    });
+
     it.each(['gold', 'platinum', 'diamond'])(
       'unlocks without a cap on %s',
       async (slug) => {
@@ -351,7 +399,13 @@ describe('Feature 4: Entitlements - EntitlementsService (Unit Tests)', () => {
             where: jest.fn().mockReturnThis(),
             limit: jest.fn().mockResolvedValue([{ phone: '9876543210' }]),
           });
-        mockDb.insert.mockReturnValue({ values: jest.fn().mockResolvedValue(undefined) });
+        mockDb.insert.mockReturnValue({
+          values: jest.fn().mockReturnValue({
+            onConflictDoNothing: jest.fn().mockReturnValue({
+              returning: jest.fn().mockResolvedValue([{ id: 'unlock-row-1' }]),
+            }),
+          }),
+        });
 
         const result = await entitlementsService.unlockContactWithQuota('user-1', 'target-1');
 

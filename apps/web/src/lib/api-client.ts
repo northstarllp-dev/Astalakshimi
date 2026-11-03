@@ -492,7 +492,7 @@ class ApiClient {
     createOrder: (planId: string) =>
       this.request<{
         orderId?: string;
-        paymentSessionId?: string;
+        redirectUrl?: string;
         amount?: number;
         currency?: string;
         planId?: string;
@@ -549,7 +549,7 @@ class ApiClient {
     createPaidOrder: (targetProfileId: string) =>
       this.request<{
         orderId: string
-        paymentSessionId: string
+        redirectUrl: string
         amount: number
         currency: string
         targetProfileId: string

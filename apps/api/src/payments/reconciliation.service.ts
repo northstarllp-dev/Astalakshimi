@@ -3,8 +3,9 @@ import { Cron } from '@nestjs/schedule';
 import { DB_CLIENT } from '../database/database.constants';
 import type { Database } from '@astalakshimi/database';
 import { payments } from '@astalakshimi/database';
-import { and, eq, lt } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { PaymentsService } from './payments.service';
+import { isOrderPollDue } from './phonepe-poll';
 
 @Injectable()
 export class ReconciliationService {
@@ -15,46 +16,25 @@ export class ReconciliationService {
     private readonly paymentsService: PaymentsService,
   ) {}
 
-  @Cron('*/10 * * * *')
-  async reconcileStuckOrders() {
-    const fiveMinutesAgo = new Date(Date.now() - 5 * 60_000);
-    const dayAgo = new Date(Date.now() - 24 * 60 * 60_000);
-
-    const stuck = await this.db
+  /** Wakes often, but calls PhonePe only when that order's UAT slot is due. */
+  @Cron('*/3 * * * * *')
+  async reconcilePendingOrders() {
+    const pending = await this.db
       .select()
       .from(payments)
-      .where(
-        and(
-          eq(payments.status, 'created'),
-          eq(payments.provider, 'cashfree'),
-          lt(payments.createdAt, fiveMinutesAgo),
-        ),
-      );
+      .where(and(eq(payments.status, 'created'), eq(payments.provider, 'phonepe')));
 
-    for (const payment of stuck) {
-      if (payment.createdAt < dayAgo) {
-        await this.paymentsService.flagDiscrepancy(
-          payment.id,
-          null,
-          'payment stuck >24h — needs manual review',
-        );
+    const now = new Date();
+    for (const payment of pending) {
+      if (!isOrderPollDue(payment.createdAt, this.paymentsService.lastStatusCheck(payment), now)) {
         continue;
       }
-
       try {
         const result = await this.paymentsService.reconcileOrder(payment);
         if (result.captured) {
           this.logger.log(`Reconciliation captured order ${payment.providerOrderId}`);
         } else if (result.failed) {
           this.logger.log(`Reconciliation marked order ${payment.providerOrderId} as failed`);
-        } else if (result.pending) {
-          if (payment.createdAt < new Date(Date.now() - 30 * 60_000)) {
-            await this.paymentsService.flagDiscrepancy(
-              payment.id,
-              null,
-              'payment stuck >30 min',
-            );
-          }
         }
       } catch (err: any) {
         this.logger.error(`Reconciliation failed for ${payment.providerOrderId}`, err);
@@ -65,5 +45,10 @@ export class ReconciliationService {
         );
       }
     }
+  }
+
+  @Cron('0 * * * * *')
+  async reconcileOpenRefunds() {
+    await this.paymentsService.syncOpenRefunds();
   }
 }

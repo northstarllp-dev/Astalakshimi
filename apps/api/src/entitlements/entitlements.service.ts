@@ -271,10 +271,25 @@ export class EntitlementsService {
       );
     }
 
-    await this.db.insert(unlockedContacts).values({
-      unlockerProfileId: viewerProfile.id,
-      unlockedProfileId: target.id,
-    });
+    const inserted = await this.db
+      .insert(unlockedContacts)
+      .values({
+        unlockerProfileId: viewerProfile.id,
+        unlockedProfileId: target.id,
+      })
+      .onConflictDoNothing()
+      .returning({ id: unlockedContacts.id });
+
+    if (inserted.length === 0) {
+      // A concurrent request already created the unlock row. Do not burn a
+      // second monthly credit for the same contact.
+      return {
+        success: true,
+        alreadyUnlocked: true,
+        contactPhone: owner?.phone ?? null,
+        remaining: status.remaining,
+      };
+    }
 
     const remaining =
       status.remaining === null ? null : Math.max(0, status.remaining - 1);

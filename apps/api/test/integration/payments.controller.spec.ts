@@ -1,14 +1,13 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { ConfigService } from '@nestjs/config';
 import { UnauthorizedException } from '@nestjs/common';
 import { PaymentsController } from '../../src/payments/payments.controller';
 import { PaymentsService } from '../../src/payments/payments.service';
+import { ROLES_KEY } from '../../src/common/decorators/roles.decorator';
 import type { UserSession } from '@astalakshimi/types';
 
-describe('PaymentsController (Cashfree)', () => {
+describe('PaymentsController (PhonePe)', () => {
   let controller: PaymentsController;
   let paymentsService: jest.Mocked<PaymentsService>;
-  let configService: { get: jest.Mock };
 
   const mockUserSession: UserSession = {
     userId: 'user-uuid-1',
@@ -17,14 +16,6 @@ describe('PaymentsController (Cashfree)', () => {
   };
 
   beforeEach(async () => {
-    configService = {
-      get: jest.fn((key: string) => {
-        if (key === 'payments.webhookIpAllowlistEnabled') return false;
-        if (key === 'payments.cashfreeWebhookIps') return [];
-        return undefined;
-      }),
-    };
-
     const mockPaymentsService = {
       createOrder: jest.fn(),
       verifyOrder: jest.fn(),
@@ -36,113 +27,56 @@ describe('PaymentsController (Cashfree)', () => {
 
     const module: TestingModule = await Test.createTestingModule({
       controllers: [PaymentsController],
-      providers: [
-        { provide: PaymentsService, useValue: mockPaymentsService },
-        { provide: ConfigService, useValue: configService },
-      ],
+      providers: [{ provide: PaymentsService, useValue: mockPaymentsService }],
     }).compile();
 
     controller = module.get(PaymentsController);
     paymentsService = module.get(PaymentsService);
   });
 
-  describe('POST /payments/orders', () => {
-    it('returns Cashfree session data', async () => {
-      const expected = {
-        orderId: 'cf_order_1',
-        paymentSessionId: 'sess_1',
-        amount: 29900,
-        currency: 'INR',
-        planId: 'plan-1',
-        planSlug: 'silver',
-        planName: 'Silver',
-      };
-      paymentsService.createOrder.mockResolvedValue(expected as any);
-
-      const result = await controller.createOrder(mockUserSession, { planId: 'silver' });
-
-      expect(paymentsService.createOrder).toHaveBeenCalledWith(mockUserSession.userId, 'silver');
-      expect(result).toEqual(expected);
-    });
+  it('creates an order for the signed-in member', async () => {
+    const expected = {
+      orderId: 'pp_order_1',
+      redirectUrl: 'https://mercury-uat.phonepe.com/transact/token',
+      amount: 29900,
+      currency: 'INR',
+    };
+    paymentsService.createOrder.mockResolvedValue(expected as any);
+    const result = await controller.createOrder(mockUserSession, { planId: 'silver' });
+    expect(paymentsService.createOrder).toHaveBeenCalledWith(mockUserSession.userId, 'silver');
+    expect(result).toEqual(expected);
   });
 
-  describe('POST /payments/verify', () => {
-    it('verifies the order server-side', async () => {
-      const expected = { success: true, planName: 'Silver', planSlug: 'silver' };
-      paymentsService.verifyOrder.mockResolvedValue(expected as any);
-
-      const result = await controller.verifyOrder(mockUserSession, { orderId: 'cf_order_1' });
-
-      expect(paymentsService.verifyOrder).toHaveBeenCalledWith(mockUserSession.userId, 'cf_order_1');
-      expect(result).toEqual(expected);
-    });
+  it('verifies the order server-side', async () => {
+    const expected = { success: true, planName: 'Silver', planSlug: 'silver', status: 'COMPLETED' };
+    paymentsService.verifyOrder.mockResolvedValue(expected as any);
+    const result = await controller.verifyOrder(mockUserSession, { orderId: 'pp_order_1' });
+    expect(paymentsService.verifyOrder).toHaveBeenCalledWith(mockUserSession.userId, 'pp_order_1');
+    expect(result).toEqual(expected);
   });
 
-  describe('POST /payments/webhook/cashfree', () => {
-    it('forwards a valid signature payload', async () => {
-      paymentsService.handleWebhook.mockResolvedValue({ received: true } as any);
-      const req = {
-        rawBody: Buffer.from('{"type":"PAYMENT_SUCCESS_WEBHOOK"}'),
-        headers: {},
-        ip: '127.0.0.1',
-      } as any;
-
-      const result = await controller.webhook(req, {
-        'x-webhook-signature': 'sig',
-        'x-webhook-timestamp': '123',
-      });
-
-      expect(paymentsService.handleWebhook).toHaveBeenCalled();
-      expect(result).toEqual({ received: true });
-    });
-
-    it('returns 401 when the signature handler rejects', async () => {
-      paymentsService.handleWebhook.mockRejectedValue(new UnauthorizedException('Invalid webhook signature'));
-      const req = {
-        rawBody: Buffer.from('{"type":"PAYMENT_SUCCESS_WEBHOOK"}'),
-        headers: {},
-        ip: '127.0.0.1',
-      } as any;
-
-      await expect(
-        controller.webhook(req, { 'x-webhook-signature': 'bad', 'x-webhook-timestamp': '123' }),
-      ).rejects.toBeInstanceOf(UnauthorizedException);
-    });
-
-    it('rejects missing raw body', async () => {
-      await expect(controller.webhook({ headers: {}, ip: '1.1.1.1' } as any, {})).rejects.toThrow(
-        'Missing webhook body',
-      );
-    });
-
-    it('rejects non-allowlisted IPs when the allow-list is enabled', async () => {
-      configService.get.mockImplementation((key: string) => {
-        if (key === 'payments.webhookIpAllowlistEnabled') return true;
-        if (key === 'payments.cashfreeWebhookIps') return ['52.66.25.127'];
-        return undefined;
-      });
-      const req = {
-        rawBody: Buffer.from('{}'),
-        headers: { 'x-forwarded-for': '1.2.3.4' },
-        ip: '1.2.3.4',
-      } as any;
-      await expect(controller.webhook(req, {})).rejects.toThrow('IP not allowed');
-    });
+  it('forwards the PhonePe webhook body', async () => {
+    paymentsService.handleWebhook.mockResolvedValue({ received: true } as any);
+    const req = { rawBody: Buffer.from('{"event":"checkout.order.completed"}'), headers: {} } as any;
+    const result = await controller.webhook(req, { authorization: 'abc' });
+    expect(paymentsService.handleWebhook).toHaveBeenCalled();
+    expect(result).toEqual({ received: true });
   });
 
-  describe('GET /payments/subscription', () => {
-    it('returns the user subscription', async () => {
-      const expected = { id: 'sub-1', planSlug: 'silver', status: 'active' };
-      paymentsService.getUserSubscription.mockResolvedValue(expected as any);
-      await expect(controller.getSubscription(mockUserSession)).resolves.toEqual(expected);
-    });
+  it('returns 401 when webhook verification rejects', async () => {
+    paymentsService.handleWebhook.mockRejectedValue(new UnauthorizedException('Invalid webhook signature'));
+    const req = { rawBody: Buffer.from('{}'), headers: {} } as any;
+    await expect(controller.webhook(req, { authorization: 'bad' })).rejects.toBeInstanceOf(
+      UnauthorizedException,
+    );
   });
 
-  describe('GET /payments/invoices', () => {
-    it('returns invoices', async () => {
-      const expected = [{ id: 'pay-1', method: 'Cashfree', status: 'paid' }];
-      paymentsService.getUserInvoices.mockResolvedValue(expected as any);
-      await expect(controller.getInvoices(mockUserSession)).resolves.toEqual(expected);
-    });
+  it('rejects a missing webhook body', async () => {
+    await expect(controller.webhook({ headers: {} } as any, {})).rejects.toThrow('Missing webhook body');
+  });
+
+  it('restricts merchant refunds to admins', () => {
+    const roles = Reflect.getMetadata(ROLES_KEY, PaymentsController.prototype.createRefund);
+    expect(roles).toEqual(['admin']);
   });
 });

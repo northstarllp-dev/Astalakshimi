@@ -1,111 +1,67 @@
-# Cashfree payments — merchant setup and incident runbook
+# PhonePe payments — merchant setup and UAT
 
-Cashfree is the only payment gateway. The NestJS adapter creates orders, verifies them server-side, accepts signed webhooks, and reconciles stuck rows. **Checkout, plans, and contact-unlock UI are not wired to Cashfree yet.** Do not point those pages at the web SDK until that follow-up is explicit.
+PhonePe is the checkout provider. The NestJS API creates orders with `StandardCheckoutPayRequest`, redirects the browser to `redirectUrl`, and grants a plan or ₹29 contact unlock only after `getOrderStatus` returns root `state` `COMPLETED`.
 
-Secrets live only in API env. Never commit merchant keys or Postman TEST credentials.
+Secrets live only in API env. Never commit client secrets or webhook passwords.
 
 ## Environment
 
 | Variable | Required | Notes |
 | --- | --- | --- |
-| `CASHFREE_CLIENT_ID` | Yes (fail-fast) | Merchant App ID |
-| `CASHFREE_CLIENT_SECRET` | Yes (fail-fast) | Merchant secret; used by the SDK and webhook HMAC |
-| `CASHFREE_WEBHOOK_SECRET` | Strongly recommended | Same as client secret unless the dashboard shows a dedicated value. Unsigned webhooks are rejected until this is set. |
-| `CASHFREE_ENVIRONMENT` | Yes | `sandbox` or `production` |
-| `CASHFREE_API_VERSION` | No | Default `2025-01-01` (team Postman collection) |
-| `CASHFREE_WEBHOOK_REPLAY_WINDOW_MS` | No | Default `300000` (5 minutes) |
-| `PAYMENTS_WEBHOOK_IP_ALLOWLIST_ENABLED` | No | Set `true` in production after confirming source IPs |
-| `CASHFREE_WEBHOOK_IPS` | With allow-list | Comma-separated. Sandbox: `52.66.25.127,15.206.45.168`. Production: `52.66.101.190,3.109.102.144,18.60.134.245,18.60.183.142` |
-| `FRONTEND_URL` | For return_url | e.g. `https://astalakshimi-web.vercel.app` |
-| `API_PUBLIC_URL` | For notify_url | Public API origin including `/api`, e.g. `https://api.example.com/api` |
-| `NEXT_PUBLIC_CASHFREE_ENVIRONMENT` | Web only | `sandbox` or `production`. Used by `lib/cashfree.ts` when checkout is wired. |
+| `PHONEPE_CLIENT_ID` | Yes (fail-fast) | Dashboard client id. Passed as a string. |
+| `PHONEPE_CLIENT_SECRET` | Yes (fail-fast) | Dashboard secret. |
+| `PHONEPE_CLIENT_VERSION` | Yes (fail-fast) | Dashboard client version. The SDK takes a number. No default. |
+| `PHONEPE_ENVIRONMENT` | Yes | `sandbox` or `production`. Default in examples is `sandbox`. |
+| `PHONEPE_WEBHOOK_USERNAME` | For webhooks | Callback username. Verification rejects callbacks until this is set. |
+| `PHONEPE_WEBHOOK_PASSWORD` | For webhooks | Callback password. SHA256 of `username:password` must match `Authorization`. |
+| `FRONTEND_URL` | For return | Public web origin, for example `https://astalakshimi-web.vercel.app`. |
+| `API_PUBLIC_URL` | For the handoff | Public API origin including `/api`. |
 
-The Node SDK picks the base URL from `CASHFREE_ENVIRONMENT`: sandbox `https://sandbox.cashfree.com/pg`, production `https://api.cashfree.com/pg`.
+The SDK chooses sandbox or production from `PHONEPE_ENVIRONMENT`. The browser does not set a PhonePe mode.
 
-## Merchant dashboard checklist
+## Database migration
 
-1. Create a Cashfree PG merchant account and complete KYC.
-2. In **Developers → API Keys**, copy sandbox App ID + Secret into `.env`. Do not paste Postman collection TEST keys into git.
-3. In **Developers → Webhooks**, add `POST {API_PUBLIC_URL}/payments/webhook/cashfree`.
-4. Subscribe at least to: `PAYMENT_SUCCESS_WEBHOOK`, `PAYMENT_FAILED_WEBHOOK`, `ORDER_PAID`, `PAYMENT_FLAGGED_WEBHOOK`, `USER_REFUNDED_WEBHOOK`.
-5. Copy the webhook secret into `CASHFREE_WEBHOOK_SECRET`.
-6. Confirm API version `2025-01-01` in dashboard / collection.
-7. Production keys require 2FA. Switch `CASHFREE_ENVIRONMENT=production` only after sandbox is green.
-8. Enable `PAYMENTS_WEBHOOK_IP_ALLOWLIST_ENABLED=true` with the production IP list before go-live.
+Two migrations ship with the PhonePe swap:
+
+- `0021_phonepe_provider.sql` — adds the `phonepe` provider enum value and sets the default provider.
+- `0022_unlocked_contacts_unique.sql` — one unlock row per profile pair, so a concurrent double-click cannot burn two monthly credits or charge twice for the same contact.
+
+Apply with the statement-by-statement runner:
+
+```bash
+pnpm --filter @astalakshimi/database db:apply-migration 0021_phonepe_provider.sql
+pnpm --filter @astalakshimi/database db:apply-migration 0022_unlocked_contacts_unique.sql
+```
+
+Do not apply `0021` with `pnpm db:migrate` (drizzle-kit). drizzle-kit wraps a migration file in one transaction, and Postgres rejects a default that uses the new `phonepe` value in the same transaction that added it. `db:apply-migration` runs each `--> statement-breakpoint` statement in its own implicit transaction, which is exactly what `0021` needs.
+
+## Sandbox, then UAT sign-off
+
+Production credentials are not used until PhonePe signs off the UAT instance and that sign-off is acknowledged.
+
+1. Local sandbox: set the variables above to sandbox dashboard values. `PHONEPE_ENVIRONMENT=sandbox`.
+2. Automated tests mock the SDK. A live sandbox payment uses PhonePe’s simulation templates for success, failure, and pending. Do not invent template ids.
+3. UAT is this same build on the public site, still `PHONEPE_ENVIRONMENT=sandbox`. Vercel preview uses the same EC2 API as production, so that API stays on sandbox credentials through UAT.
+4. Send `POST {API_PUBLIC_URL}/payments/webhook/phonepe` to the PhonePe integration contact so they configure it for UAT. The production dashboard webhook is only after sign-off.
+5. On that UAT instance, complete: a new `merchantOrderId` each time, amount in paisa, `expireAfter` 3600, success, failure, pending (status poll until terminal or 3600 seconds), a matching webhook, a rejected webhook, a refund to `COMPLETED`, and a failed refund retried with a new `merchantRefundId`. The ₹29 unlock must set `unlocked_contacts.payment_id`.
+6. The return page and the webhook together grant once. Pending shows “Payment pending”, not a failure.
+7. Fix any POC finding on this same UAT instance and show it again. Do not treat a localhost retest as the UAT retest.
+8. After sign-off, acknowledge it, then accept production credentials. Go-live is a separate change to `PHONEPE_ENVIRONMENT=production` and the production webhook on the PhonePe Business Dashboard.
 
 ## Webhook contract
 
-- Headers: `x-webhook-signature`, `x-webhook-timestamp`.
-- Signature: SDK `PGVerifyWebhookSignature(signature, rawBody, timestamp)` (HMAC over `timestamp + rawBody`).
-- Replay: timestamps older than `CASHFREE_WEBHOOK_REPLAY_WINDOW_MS` return 401.
-- Idempotency: `payments.webhook_event_id` is unique; duplicates return `{ received: true, alreadyProcessed: true }`.
-- Raw body must be the exact bytes received. `main.ts` captures `req.rawBody` before JSON parse.
+- Header: `Authorization` (SHA256 hex of `username:password`).
+- Ignore callback `type`. Read `event` to tell an order from a refund, and `payload.state` for the outcome.
+- Look up the payment by `payload.originalMerchantOrderId`.
+- Re-fetch `getOrderStatus` before granting. Refund completion also requires refund root `state` `COMPLETED`.
+- `PENDING` and `CONFIRMED` refunds stay open and block another refund for that order. `FAILED` is retried with a new `merchantRefundId`.
 
-## Order vs payment status
+## Order status
 
-| Order status | Our action |
+| Root `state` | Our action |
 | --- | --- |
-| `ACTIVE` | Pending. After 20 minutes, reconciliation terminates the order. After 30 minutes still pending, flag a discrepancy. After 24 hours, manual review only. |
-| `PAID` | Capture + activate entitlement (plan or contact unlock). |
-| `EXPIRED` / `TERMINATED` / `TERMINATION_REQUESTED` | Mark payment `failed`. |
-| Payment `FAILED` while order `ACTIVE` | User can retry the same order until expiry. Webhook `PAYMENT_FAILED_WEBHOOK` records failure on our row; do not treat a later `PAID` as impossible until the order is terminal. |
-| `PAYMENT_FLAGGED_WEBHOOK` | Discrepancy row; **do not** activate entitlement. |
-| `USER_REFUNDED_WEBHOOK` | Mark payment `refunded` and expire the tied subscription. Merchant `createRefund` does **not** revoke entitlement until this webhook confirms. |
+| `PENDING` | Show payment pending. Poll on the UAT schedule. Do not grant. Do not refund if it later completes. |
+| `COMPLETED` | Capture once and activate the plan or record the contact unlock. |
+| `FAILED` | Mark the payment failed when it is not already captured. |
 
-## Sandbox manual checks
-
-1. `CASHFREE_ENVIRONMENT=sandbox`.
-2. `POST /api/payments/orders` with a paid plan returns `paymentSessionId`.
-3. From a scratch page (not `/checkout`), call `openCashfreeCheckout({ paymentSessionId })`.
-4. Test card `4111 1111 1111 1111` (any future expiry/CVV). UPI `success@cashfree` / `fail@cashfree`.
-5. Tunnel webhooks (ngrok/cloudflared) to `/api/payments/webhook/cashfree`.
-6. Re-run verify → already processed.
-7. Replay the same webhook → `alreadyProcessed: true`.
-8. Old timestamp or tampered body → 401.
-9. Non-allowlisted IP with allow-list on → 401.
-10. Flagged webhook → discrepancy, no subscription.
-11. Refund webhook → subscription expired.
-
-`/checkout` still only activates the free plan. Paid confirm throws until the paywall is wired.
-
-## Incident runbook
-
-### Webhook signature failures (`cashfree_webhook_signature_verification_failed`)
-
-1. Confirm `CASHFREE_WEBHOOK_SECRET` matches the dashboard (usually the client secret).
-2. Confirm the route is not behind a proxy that re-encodes JSON.
-3. Check clock skew vs `x-webhook-timestamp`.
-4. Do not disable verification to “unblock” payments.
-
-### Stuck `created` payments (`payment_stuck > 30 min`)
-
-1. Inspection: `payments` row + Cashfree Get Order.
-2. If Cashfree is `PAID`, wait for the 10-minute reconciliation job or call verify.
-3. If `ACTIVE` and abandoned, wait for terminate (20 min) then failed.
-4. If older than 24 hours, resolve in `payment_discrepancies` after merchant dashboard confirmation.
-
-### Amount / currency mismatch (`payment_discrepancy`)
-
-1. Do **not** activate entitlement.
-2. Compare `payments.amount_paise` with Cashfree `order_amount`.
-3. Refund on Cashfree if they captured the wrong amount.
-4. Mark the discrepancy resolved with operator id.
-
-### Rate limits (429)
-
-The SDK wrapper retries up to 3 times using `x-ratelimit-retry` (capped at 60s). Persistent 429s surface as 500 to the client. Back off traffic; do not loop create-order from the UI.
-
-### Production cutover
-
-1. Sandbox checklist green.
-2. Rotate production App ID / secret via 2FA.
-3. Set production webhook URL + secret + IP allow-list.
-4. Switch `CASHFREE_ENVIRONMENT=production` and restart the API.
-5. Keep `/checkout` unwired until the dedicated paywall task.
-
-## Alerts to watch
-
-- `payment_cashfree_error_rate > 1%`
-- `payment_discrepancy` insert
-- `payment_stuck > 30 min`
-- `cashfree_webhook_signature_verification_failed`
+Pending poll, from order creation: first check at 20–25 seconds, then every 3 seconds for 30 seconds, every 6 seconds for 60 seconds, every 10 seconds for 60 seconds, every 30 seconds for 60 seconds, then every minute until `COMPLETED`, `FAILED`, or 3600 seconds.

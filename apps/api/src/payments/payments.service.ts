@@ -22,41 +22,49 @@ import {
   paymentDiscrepancies,
   paymentRefunds,
 } from '@astalakshimi/database';
-import { eq, and, gt, desc, ne } from 'drizzle-orm';
+import { eq, and, gt, desc, ne, inArray } from 'drizzle-orm';
 import { isPlanDowngrade } from '../entitlements/interest-window';
-import { Cashfree, CFEnvironment } from 'cashfree-pg';
-import { randomUUID } from 'crypto';
+import {
+  StandardCheckoutClient,
+  Env,
+  MetaInfo,
+  StandardCheckoutPayRequest,
+  PrefillUserLoginDetails,
+  RefundRequest,
+  PhonePeException,
+} from '@phonepe-pg/pg-sdk-node';
+import { createHash, timingSafeEqual } from 'crypto';
+import { webhookDedupKey } from './phonepe-poll';
 
 type VerifiedBy = 'client_callback' | 'webhook' | 'reconciliation';
 
-const TERMINAL_FAILED_ORDER_STATUSES = new Set([
-  'EXPIRED',
-  'TERMINATED',
-  'TERMINATION_REQUESTED',
-]);
+type OrderOutcome = 'completed' | 'failed' | 'pending' | 'mismatch';
+
+const OPEN_REFUND_STATES = ['PENDING', 'CONFIRMED'] as const;
+const EXPIRE_AFTER_SECONDS = 3600;
 
 @Injectable()
 export class PaymentsService {
-  private readonly cashfree: Cashfree;
+  private readonly phonepe: StandardCheckoutClient;
   private readonly logger = new Logger(PaymentsService.name);
-  private readonly xApiVersion: string;
 
   constructor(
     @Inject(DB_CLIENT) private readonly db: Database,
     private readonly configService: ConfigService,
   ) {
-    const clientId = this.configService.get<string>('payments.cashfreeClientId') || '';
-    const clientSecret = this.configService.get<string>('payments.cashfreeClientSecret') || '';
-    const environment = this.configService.get<string>('payments.cashfreeEnvironment') || 'sandbox';
-    this.xApiVersion =
-      this.configService.get<string>('payments.cashfreeApiVersion') || '2025-01-01';
-
-    this.cashfree = new Cashfree(
-      environment === 'production' ? CFEnvironment.PRODUCTION : CFEnvironment.SANDBOX,
+    const clientId = this.configService.get<string>('payments.phonepeClientId') || '';
+    const clientSecret = this.configService.get<string>('payments.phonepeClientSecret') || '';
+    const clientVersion = this.configService.get<number>('payments.phonepeClientVersion');
+    const environment = this.configService.get<string>('payments.phonepeEnvironment') || 'sandbox';
+    const env = environment === 'production' ? Env.PRODUCTION : Env.SANDBOX;
+    // The SDK reuses its OAuth token until the midpoint of expiresAt, then refreshes.
+    // A second getInstance with different credentials throws, so this runs once per process.
+    this.phonepe = StandardCheckoutClient.getInstance(
       clientId,
       clientSecret,
+      clientVersion ?? 0,
+      env,
     );
-    this.cashfree.XApiVersion = this.xApiVersion;
   }
 
   private async getActiveSubscription(userId: string): Promise<{ slug: string; hasRow: boolean }> {
@@ -113,55 +121,39 @@ export class PaymentsService {
       };
     }
 
+    this.assertPayableAmount(amountPaise);
+
     const [owner] = await this.db.select().from(users).where(eq(users.id, userId)).limit(1);
-    const orderId = this.generateOrderId(profile.id);
+    const merchantOrderId = this.generateOrderId(profile.id);
     const frontendUrl = this.configService.get<string>('app.frontendUrl') || 'http://localhost:3000';
-    const apiPublicUrl =
-      this.configService.get<string>('app.apiPublicUrl') || 'http://localhost:4000/api';
-
-    const request = {
-      order_id: orderId,
-      order_amount: amountPaise / 100,
-      order_currency: 'INR',
-      customer_details: {
-        customer_id: userId,
-        customer_name: profile.fullName || '',
-        customer_email: owner?.email || undefined,
-        customer_phone: this.toCustomerPhone(owner?.phone),
-      },
-      order_meta: {
-        return_url: `${frontendUrl}/checkout/return`,
-        notify_url: `${apiPublicUrl}/payments/webhook/cashfree`,
-      },
-      order_note: `Plan: ${plan.slug}`,
-      order_tags: {
-        userId,
-        planId: plan.id,
-        planSlug: plan.slug,
-        orderType: 'plan',
-      },
-      order_expiry_time: this.toExpiryIso(30),
-    };
-
-    const requestId = randomUUID();
-    const cfOrder = await this.createCashfreeOrder(request, requestId, orderId);
+    const redirectUrl = `${frontendUrl}/checkout/return?orderId=${encodeURIComponent(merchantOrderId)}`;
+    const pay = await this.payOrder({
+      merchantOrderId,
+      amountPaise,
+      redirectUrl,
+      message: 'Astalakshimi plan',
+      phone: this.optionalPhone(owner?.phone),
+      meta: { udf1: userId, udf2: plan.id, udf4: 'plan' },
+    });
 
     await this.db.insert(payments).values({
       userId,
       planId: plan.id,
       amountPaise,
       currency: 'INR',
-      provider: 'cashfree',
-      providerOrderId: cfOrder.order_id,
-      providerSessionId: cfOrder.payment_session_id,
-      providerStatus: cfOrder.order_status,
-      providerMetadata: { cfOrder },
+      provider: 'phonepe',
+      providerOrderId: merchantOrderId,
+      providerStatus: 'PENDING',
+      providerMetadata: {
+        orderId: pay.orderId,
+        expireAt: pay.expireAt,
+      },
       status: 'created',
     });
 
     return {
-      orderId: cfOrder.order_id,
-      paymentSessionId: cfOrder.payment_session_id,
+      orderId: merchantOrderId,
+      redirectUrl: pay.redirectUrl,
       amount: amountPaise,
       currency: 'INR',
       planId: plan.id,
@@ -171,53 +163,31 @@ export class PaymentsService {
   }
 
   async verifyOrder(userId: string, orderId: string) {
-    const [payment] = await this.db
-      .select()
-      .from(payments)
-      .where(eq(payments.providerOrderId, orderId))
-      .limit(1);
-
-    if (!payment) throw new NotFoundException('Payment record not found');
-    if (payment.userId !== userId) {
-      throw new ForbiddenException('Payment does not belong to this user');
-    }
-
+    const payment = await this.loadOwnedPayment(userId, orderId);
     if (payment.status === 'captured') {
       return { success: true, message: 'Payment already processed' };
     }
-
-    const cfOrder = await this.fetchCashfreeOrder(orderId);
-    this.assertAmountMatches(payment, cfOrder);
-
-    if (cfOrder.order_status !== 'PAID') {
-      if (TERMINAL_FAILED_ORDER_STATUSES.has(cfOrder.order_status || '') && payment.status !== 'failed') {
-        await this.db
-          .update(payments)
-          .set({
-            status: 'failed',
-            providerStatus: cfOrder.order_status,
-            failureReason: `Order ${cfOrder.order_status}`,
-            updatedAt: new Date(),
-          })
-          .where(eq(payments.id, payment.id));
-      }
-      return {
-        success: false,
-        status: cfOrder.order_status,
-        message: `Payment is ${cfOrder.order_status}`,
-      };
+    if (payment.targetProfileId && !payment.planId) {
+      throw new BadRequestException('Payment order is a contact unlock');
     }
 
-    const providerPaymentId = await this.fetchSuccessfulPaymentId(orderId);
-    const capturedNow = await this.capturePayment(payment.id, providerPaymentId, 'client_callback');
-    if (capturedNow) {
-      await this.grantCapturedEntitlements(payment);
+    const status = await this.fetchOrderStatus(orderId);
+    const applied = await this.applyOrderStatus(payment, status, 'client_callback');
+    if (applied.outcome === 'mismatch') {
+      throw new BadRequestException(applied.reason || 'Payment amount mismatch');
+    }
+    if (applied.outcome !== 'completed') {
+      return {
+        success: false,
+        status: applied.state,
+        message: applied.outcome === 'failed' ? 'Payment failed' : 'Payment pending',
+      };
     }
 
     if (!payment.planId) throw new NotFoundException('Plan not found');
     const [plan] = await this.db.select().from(plans).where(eq(plans.id, payment.planId)).limit(1);
     if (!plan) throw new NotFoundException('Plan not found');
-    return { success: true, planName: plan.name, planSlug: plan.slug };
+    return { success: true, planName: plan.name, planSlug: plan.slug, status: 'COMPLETED' };
   }
 
   /** @deprecated Use verifyOrder. Kept so older call sites compile during the swap. */
@@ -226,222 +196,120 @@ export class PaymentsService {
   }
 
   async handleWebhook(rawBody: Buffer, headers: Record<string, string | string[] | undefined>) {
-    const signature = this.header(headers, 'x-webhook-signature');
-    const timestamp = this.header(headers, 'x-webhook-timestamp');
-    if (!signature || !timestamp) {
-      throw new UnauthorizedException('Missing webhook signature or timestamp');
-    }
-
-    const secret = this.configService.get<string>('payments.cashfreeWebhookSecret');
-    if (!secret) {
-      this.logger.warn('Webhook received but CASHFREE_WEBHOOK_SECRET not configured');
+    const authorization = this.header(headers, 'authorization');
+    const username = this.configService.get<string>('payments.phonepeWebhookUsername') || '';
+    const password = this.configService.get<string>('payments.phonepeWebhookPassword') || '';
+    if (!authorization || !username || !password) {
       throw new UnauthorizedException('Webhook not configured');
     }
 
-    const replayWindowMs =
-      this.configService.get<number>('payments.webhookReplayWindowMs') ?? 5 * 60_000;
-    const tsMs = this.parseWebhookTimestamp(timestamp);
-    if (!Number.isFinite(tsMs) || Math.abs(Date.now() - tsMs) > replayWindowMs) {
-      this.logger.warn(`Webhook timestamp out of replay window: ${timestamp}`);
-      throw new UnauthorizedException('Webhook timestamp out of replay window');
-    }
-
-    let webhookEvent: { type?: string; object?: any };
+    const body = rawBody.toString();
+    let parsed: Record<string, unknown>;
     try {
-      webhookEvent = this.cashfree.PGVerifyWebhookSignature(
-        signature,
-        rawBody.toString(),
-        timestamp,
-      );
-    } catch (err: any) {
-      this.logger.warn('Webhook signature verification failed', err?.message);
-      throw new UnauthorizedException('Invalid webhook signature');
+      this.phonepe.validateCallback(username, password, authorization, body);
+      parsed = JSON.parse(body) as Record<string, unknown>;
+    } catch (err) {
+      if (!this.callbackHashMatches(username, password, authorization)) {
+        this.logger.warn('Webhook authorization mismatch');
+        throw new UnauthorizedException('Invalid webhook signature');
+      }
+      try {
+        parsed = JSON.parse(body) as Record<string, unknown>;
+      } catch {
+        throw new UnauthorizedException('Invalid webhook signature');
+      }
+      this.logger.warn('validateCallback rejected a signed body; reading event and payload.state', {
+        message: err instanceof Error ? err.message : String(err),
+      });
     }
 
-    const payload = webhookEvent.object ?? JSON.parse(rawBody.toString());
-    const eventType: string = payload.type || payload.event_type || webhookEvent.type || '';
-    const data = payload.data || payload;
-    const orderId: string | undefined = data.order?.order_id;
-    const cfPaymentId: string | undefined = data.payment?.cf_payment_id || data.payment?.payment_id;
-    const eventId =
-      payload.event_id ||
-      (cfPaymentId ? `${orderId}_${eventType}_${cfPaymentId}` : `${orderId}_${eventType}`);
+    const event = typeof parsed.event === 'string' ? parsed.event : '';
+    const payload =
+      parsed.payload && typeof parsed.payload === 'object'
+        ? (parsed.payload as Record<string, unknown>)
+        : {};
+    const state = typeof payload.state === 'string' ? payload.state : '';
+    const isRefund = /refund/i.test(event) || typeof payload.merchantRefundId === 'string';
 
+    if (isRefund) {
+      return this.applyRefundWebhook(payload, event, state);
+    }
+
+    const merchantOrderId = this.stringField(payload, 'originalMerchantOrderId')
+      || this.stringField(payload, 'merchantOrderId');
+    if (!merchantOrderId || !event) {
+      this.logger.log(`Unhandled PhonePe webhook event: ${event || '(missing)'}`);
+      return { received: true, ignored: true };
+    }
+
+    const eventId = webhookDedupKey(merchantOrderId, event, state);
     const [existing] = await this.db
       .select({ id: payments.id })
       .from(payments)
       .where(eq(payments.webhookEventId, eventId))
       .limit(1);
-    if (existing) {
-      return { received: true, alreadyProcessed: true };
-    }
-
-    if (!orderId) {
-      this.logger.warn('Webhook missing order_id');
-      return { received: true, unknownOrder: true };
-    }
+    if (existing) return { received: true, alreadyProcessed: true };
 
     const [payment] = await this.db
       .select()
       .from(payments)
-      .where(eq(payments.providerOrderId, orderId))
+      .where(eq(payments.providerOrderId, merchantOrderId))
       .limit(1);
     if (!payment) {
-      this.logger.warn(`Webhook for unknown order ${orderId}`);
+      this.logger.warn(`Webhook for unknown order ${merchantOrderId}`);
       return { received: true, unknownOrder: true };
     }
 
-    const cfAmountPaise = Math.round(Number(data.order?.order_amount) * 100);
-    const cfCurrency = data.order?.order_currency;
-    if (
-      Number.isFinite(cfAmountPaise) &&
-      cfAmountPaise > 0 &&
-      (cfAmountPaise !== payment.amountPaise || (cfCurrency && cfCurrency !== payment.currency))
-    ) {
-      await this.flagDiscrepancy(payment.id, payload, 'webhook amount/currency mismatch', {
-        providerStatus: data.order?.order_status,
-        expectedAmountPaise: payment.amountPaise,
-        actualAmountPaise: cfAmountPaise,
-      });
-      return { received: true, discrepancy: true };
-    }
-
-    switch (eventType) {
-      case 'PAYMENT_SUCCESS_WEBHOOK':
-      case 'ORDER_PAID': {
-        const capturedNow = await this.capturePayment(payment.id, cfPaymentId || null, 'webhook');
-        if (capturedNow) {
-          await this.grantCapturedEntitlements(payment);
-        }
-        break;
-      }
-      case 'PAYMENT_USER_DROPPED_WEBHOOK': {
-        if (payment.status === 'created') {
-          const existingMeta =
-            payment.providerMetadata && typeof payment.providerMetadata === 'object'
-              ? payment.providerMetadata
-              : {};
-          await this.db
-            .update(payments)
-            .set({
-              providerStatus: data.order?.order_status || payment.providerStatus || 'ACTIVE',
-              providerMetadata: {
-                ...existingMeta,
-                lastDroppedAt: new Date().toISOString(),
-                lastDroppedPaymentId: cfPaymentId ?? null,
-                lastDroppedPaymentStatus: data.payment?.payment_status || 'USER_DROPPED',
-              },
-              updatedAt: new Date(),
-            })
-            .where(eq(payments.id, payment.id));
-        }
-        break;
-      }
-      case 'PAYMENT_FAILED_WEBHOOK': {
-        if (payment.status !== 'captured') {
-          await this.db
-            .update(payments)
-            .set({
-              status: 'failed',
-              providerStatus: data.payment?.payment_status || 'FAILED',
-              failureReason: data.payment?.error_message || 'Payment failed',
-              updatedAt: new Date(),
-            })
-            .where(eq(payments.id, payment.id));
-        }
-        break;
-      }
-      case 'PAYMENT_FLAGGED_WEBHOOK': {
-        await this.flagDiscrepancy(payment.id, payload, 'payment flagged for review', {
-          providerStatus: data.payment?.payment_status,
-        });
-        break;
-      }
-      case 'USER_REFUNDED_WEBHOOK': {
-        this.logger.warn(`Refund received for order ${orderId}`);
-        await this.handleRefund(payment);
-        break;
-      }
-      default: {
-        this.logger.log(`Unhandled Cashfree webhook event: ${eventType}`);
-      }
-    }
-
+    const status = await this.fetchOrderStatus(merchantOrderId);
+    const applied = await this.applyOrderStatus(payment, status, 'webhook');
     await this.db
       .update(payments)
       .set({ webhookEventId: eventId, updatedAt: new Date() })
       .where(eq(payments.id, payment.id));
 
-    return { received: true };
+    return { received: true, discrepancy: applied.outcome === 'mismatch' };
   }
 
   async reconcileOrder(payment: Payment) {
     if (!payment.providerOrderId) {
       return { pending: true, status: 'missing_order_id' };
     }
+    await this.stampStatusCheck(payment);
+    const status = await this.fetchOrderStatus(payment.providerOrderId);
+    const applied = await this.applyOrderStatus(payment, status, 'reconciliation');
+    if (applied.outcome === 'completed') return { captured: true };
+    if (applied.outcome === 'failed') return { failed: true };
+    if (applied.outcome === 'mismatch') return { discrepancy: true };
+    return { pending: true, status: applied.state };
+  }
 
-    const cfOrder = await this.fetchCashfreeOrder(payment.providerOrderId);
-    const cfAmountPaise = Math.round(Number(cfOrder.order_amount) * 100);
-    if (cfAmountPaise !== payment.amountPaise || cfOrder.order_currency !== payment.currency) {
-      await this.flagDiscrepancy(payment.id, cfOrder, 'reconciliation amount/currency mismatch', {
-        providerStatus: cfOrder.order_status,
-        expectedAmountPaise: payment.amountPaise,
-        actualAmountPaise: cfAmountPaise,
-      });
-      return { discrepancy: true };
-    }
+  lastStatusCheck(payment: Payment): Date | null {
+    const raw = this.metadata(payment).lastStatusCheckAt;
+    if (typeof raw !== 'string') return null;
+    const parsed = new Date(raw);
+    return Number.isNaN(parsed.getTime()) ? null : parsed;
+  }
 
-    if (cfOrder.order_status === 'PAID') {
-      const providerPaymentId = await this.fetchSuccessfulPaymentId(payment.providerOrderId);
-      const capturedNow = await this.capturePayment(payment.id, providerPaymentId, 'reconciliation');
-      if (capturedNow) {
-        await this.grantCapturedEntitlements(payment);
-      }
-      return { captured: true };
-    }
+  async syncOpenRefunds() {
+    const open = await this.db
+      .select()
+      .from(paymentRefunds)
+      .where(inArray(paymentRefunds.refundStatus, [...OPEN_REFUND_STATES]));
 
-    if (TERMINAL_FAILED_ORDER_STATUSES.has(cfOrder.order_status || '')) {
-      if (payment.status !== 'captured') {
-        await this.db
-          .update(payments)
-          .set({
-            status: 'failed',
-            providerStatus: cfOrder.order_status,
-            failureReason: `Order ${cfOrder.order_status}`,
-            updatedAt: new Date(),
-          })
-          .where(eq(payments.id, payment.id));
-      }
-      return { failed: true };
-    }
-
-    const ageMs = Date.now() - new Date(payment.createdAt).getTime();
-    if (ageMs > 20 * 60_000 && ageMs <= 24 * 60 * 60_000) {
+    for (const refund of open) {
       try {
-        await this.withRateLimit(() =>
-          this.cashfree.PGTerminateOrder(
-            payment.providerOrderId!,
-            { order_status: 'TERMINATED' },
-            randomUUID(),
-          ),
-        );
-        this.logger.log(`Proactively terminated stale order ${payment.providerOrderId}`);
-      } catch (err: any) {
-        this.logger.warn(
-          `Terminate Order failed for ${payment.providerOrderId}`,
-          err?.response?.data || err?.message,
-        );
+        const status = await this.phonepe.getRefundStatus(refund.refundId);
+        await this.applyRefundState(refund.paymentId, refund.refundId, this.rootState(status));
+      } catch (err) {
+        this.logPhonePe(err);
       }
     }
-
-    return { pending: true, status: cfOrder.order_status };
   }
 
   async createRefund(input: {
     paymentId: string;
     refundAmountPaise: number;
     refundNote?: string;
-    refundSpeed?: 'STANDARD' | 'INSTANT';
     actorUserId: string;
   }) {
     const [payment] = await this.db
@@ -450,61 +318,66 @@ export class PaymentsService {
       .where(eq(payments.id, input.paymentId))
       .limit(1);
     if (!payment) throw new NotFoundException('Payment not found');
-    if (payment.status !== 'captured') {
+    if (payment.status !== 'captured' && payment.status !== 'refunded') {
       throw new BadRequestException('Only captured payments can be refunded');
     }
-    if (input.refundAmountPaise <= 0 || input.refundAmountPaise > payment.amountPaise) {
+    if (payment.status === 'refunded') {
+      throw new BadRequestException('Payment is already refunded');
+    }
+    if (input.refundAmountPaise < 100 || input.refundAmountPaise > payment.amountPaise) {
       throw new BadRequestException('Invalid refund amount');
     }
     if (!payment.providerOrderId) {
       throw new BadRequestException('Payment has no provider order');
     }
 
-    const refundId = `refund_${payment.id.substring(0, 8)}_${Date.now().toString(36)}`;
-    const request = {
-      refund_amount: input.refundAmountPaise / 100,
-      refund_id: refundId,
-      refund_note: input.refundNote || 'Customer dispute refund',
-      refund_speed: input.refundSpeed || 'STANDARD',
-    };
-
-    let cfRefund: any;
-    try {
-      const response = await this.withRateLimit(() =>
-        this.cashfree.PGOrderCreateRefund(
-          payment.providerOrderId!,
-          request,
-          randomUUID(),
-          refundId,
+    const [open] = await this.db
+      .select({ id: paymentRefunds.id })
+      .from(paymentRefunds)
+      .where(
+        and(
+          eq(paymentRefunds.paymentId, payment.id),
+          inArray(paymentRefunds.refundStatus, [...OPEN_REFUND_STATES]),
         ),
-      );
-      cfRefund = response.data;
-    } catch (err: any) {
-      if (err?.response?.data?.type === 'idempotency_error') {
-        throw new BadRequestException('Refund already initiated with different details');
-      }
-      this.logger.error('Cashfree refund creation failed', {
-        paymentId: input.paymentId,
-        error: err?.response?.data || err?.message,
-      });
-      throw new InternalServerErrorException('Failed to initiate refund');
+      )
+      .limit(1);
+    if (open) {
+      throw new BadRequestException('A refund is already in progress for this payment');
     }
 
+    const merchantRefundId = this.generateRefundId(payment.id);
+    const request = RefundRequest.builder()
+      .amount(input.refundAmountPaise)
+      .merchantRefundId(merchantRefundId)
+      .originalMerchantOrderId(payment.providerOrderId)
+      .build();
+
+    let response: { refundId?: string; state?: string };
+    try {
+      response = await this.phonepe.refund(request);
+    } catch (err) {
+      this.rethrowPhonePe(err, 'Failed to initiate refund');
+    }
+
+    const state = response.state || 'PENDING';
     await this.db.insert(paymentRefunds).values({
       paymentId: payment.id,
-      refundId,
-      cfRefundId: cfRefund?.cf_refund_id ?? null,
-      refundStatus: cfRefund?.refund_status ?? null,
+      refundId: merchantRefundId,
+      cfRefundId: response.refundId ?? null,
+      refundStatus: state,
       refundAmountPaise: input.refundAmountPaise,
-      refundNote: request.refund_note,
-      refundSpeed: request.refund_speed,
+      refundNote: input.refundNote || 'Customer dispute refund',
       initiatedBy: input.actorUserId,
     });
 
-    this.logger.warn(`Refund ${refundId} initiated for payment ${payment.id} by ${input.actorUserId}`);
+    if (state === 'COMPLETED') {
+      await this.handleRefund(payment);
+    }
+
+    this.logger.warn(`Refund ${merchantRefundId} initiated for payment ${payment.id} by ${input.actorUserId}`);
     return {
-      refundId,
-      status: cfRefund?.refund_status,
+      refundId: merchantRefundId,
+      status: state,
       amount: input.refundAmountPaise,
     };
   }
@@ -579,7 +452,8 @@ export class PaymentsService {
       planId: r.planSlug,
       planName: r.planName,
       amount: `₹${(r.amountPaise / 100).toLocaleString('en-IN')}`,
-      method: r.provider === 'cashfree' ? 'Cashfree' : r.provider,
+      method:
+        r.provider === 'phonepe' ? 'PhonePe' : r.provider === 'cashfree' ? 'Cashfree' : r.provider,
       status: 'paid',
       paidAt: r.createdAt.toISOString(),
     }));
@@ -598,53 +472,57 @@ export class PaymentsService {
       .limit(1);
     if (!target) throw new NotFoundException('Target profile not found');
 
-    const [owner] = await this.db.select().from(users).where(eq(users.id, userId)).limit(1);
+    // A member who already holds this contact (quota or a past ₹29 payment)
+    // must not be charged again for the same phone number.
+    const [existingUnlock] = await this.db
+      .select({ id: unlockedContacts.id })
+      .from(unlockedContacts)
+      .where(
+        and(
+          eq(unlockedContacts.unlockerProfileId, profile.id),
+          eq(unlockedContacts.unlockedProfileId, targetProfileId),
+        ),
+      )
+      .limit(1);
+    if (existingUnlock) {
+      throw new BadRequestException('Contact is already unlocked');
+    }
+
     const amountPaise = 2900;
-    const orderId = this.generateOrderId(profile.id);
+    this.assertPayableAmount(amountPaise);
+    const [owner] = await this.db.select().from(users).where(eq(users.id, userId)).limit(1);
+    const merchantOrderId = this.generateOrderId(profile.id);
     const frontendUrl = this.configService.get<string>('app.frontendUrl') || 'http://localhost:3000';
-    const apiPublicUrl =
-      this.configService.get<string>('app.apiPublicUrl') || 'http://localhost:4000/api';
-
-    const request = {
-      order_id: orderId,
-      order_amount: amountPaise / 100,
-      order_currency: 'INR',
-      customer_details: {
-        customer_id: userId,
-        customer_name: profile.fullName || '',
-        customer_email: owner?.email || undefined,
-        customer_phone: this.toCustomerPhone(owner?.phone),
-      },
-      order_meta: {
-        return_url: `${frontendUrl}/checkout/return`,
-        notify_url: `${apiPublicUrl}/payments/webhook/cashfree`,
-      },
-      order_note: 'Contact unlock',
-      order_tags: {
-        userId,
-        targetProfileId,
-        orderType: 'contact_unlock',
-      },
-      order_expiry_time: this.toExpiryIso(30),
-    };
-
-    const cfOrder = await this.createCashfreeOrder(request, randomUUID(), orderId);
+    const redirectUrl =
+      `${frontendUrl}/checkout/return?orderId=${encodeURIComponent(merchantOrderId)}` +
+      `&targetProfileId=${encodeURIComponent(targetProfileId)}`;
+    const pay = await this.payOrder({
+      merchantOrderId,
+      amountPaise,
+      redirectUrl,
+      message: 'Astalakshimi contact unlock',
+      phone: this.optionalPhone(owner?.phone),
+      meta: { udf1: userId, udf3: targetProfileId, udf4: 'contact_unlock' },
+    });
 
     await this.db.insert(payments).values({
       userId,
       amountPaise,
       currency: 'INR',
-      provider: 'cashfree',
-      providerOrderId: cfOrder.order_id,
-      providerSessionId: cfOrder.payment_session_id,
-      providerStatus: cfOrder.order_status,
+      provider: 'phonepe',
+      providerOrderId: merchantOrderId,
+      providerStatus: 'PENDING',
       targetProfileId,
+      providerMetadata: {
+        orderId: pay.orderId,
+        expireAt: pay.expireAt,
+      },
       status: 'created',
     });
 
     return {
-      orderId: cfOrder.order_id,
-      paymentSessionId: cfOrder.payment_session_id,
+      orderId: merchantOrderId,
+      redirectUrl: pay.redirectUrl,
       amount: amountPaise,
       currency: 'INR',
       targetProfileId,
@@ -652,16 +530,7 @@ export class PaymentsService {
   }
 
   async verifyContactUnlockPayment(userId: string, targetProfileId: string, orderId: string) {
-    const [payment] = await this.db
-      .select()
-      .from(payments)
-      .where(eq(payments.providerOrderId, orderId))
-      .limit(1);
-
-    if (!payment) throw new NotFoundException('Payment record not found');
-    if (payment.userId !== userId) {
-      throw new ForbiddenException('Payment does not belong to this user');
-    }
+    const payment = await this.loadOwnedPayment(userId, orderId);
     if (!payment.targetProfileId) {
       throw new BadRequestException('Payment order is not bound to a target profile');
     }
@@ -673,16 +542,14 @@ export class PaymentsService {
       return { success: true, contactPhone: await this.resolveTargetPhone(payment.targetProfileId) };
     }
 
-    const cfOrder = await this.fetchCashfreeOrder(orderId);
-    this.assertAmountMatches(payment, cfOrder);
-
-    if (cfOrder.order_status !== 'PAID') {
-      return { success: false, status: cfOrder.order_status };
+    const status = await this.fetchOrderStatus(orderId);
+    const applied = await this.applyOrderStatus(payment, status, 'client_callback');
+    if (applied.outcome === 'mismatch') {
+      throw new BadRequestException(applied.reason || 'Payment amount mismatch');
     }
-
-    const providerPaymentId = await this.fetchSuccessfulPaymentId(orderId);
-    await this.capturePayment(payment.id, providerPaymentId, 'client_callback');
-    await this.recordContactUnlock(userId, payment.targetProfileId, payment.id);
+    if (applied.outcome !== 'completed') {
+      return { success: false, status: applied.state };
+    }
 
     return { success: true, contactPhone: await this.resolveTargetPhone(payment.targetProfileId) };
   }
@@ -716,71 +583,272 @@ export class PaymentsService {
     }
   }
 
-  private async createCashfreeOrder(request: Record<string, unknown>, requestId: string, idempotencyKey: string) {
-    try {
-      const response = await this.withRateLimit(() =>
-        this.cashfree.PGCreateOrder(request as any, requestId, idempotencyKey),
+  private async payOrder(input: {
+    merchantOrderId: string;
+    amountPaise: number;
+    redirectUrl: string;
+    message: string;
+    phone?: string;
+    meta: { udf1: string; udf2?: string; udf3?: string; udf4: string };
+  }) {
+    const meta = MetaInfo.builder();
+    meta.udf1(input.meta.udf1);
+    if (input.meta.udf2) meta.udf2(input.meta.udf2);
+    if (input.meta.udf3) meta.udf3(input.meta.udf3);
+    meta.udf4(input.meta.udf4);
+
+    const request = StandardCheckoutPayRequest.builder()
+      .merchantOrderId(input.merchantOrderId)
+      .amount(input.amountPaise)
+      .redirectUrl(input.redirectUrl)
+      .expireAfter(EXPIRE_AFTER_SECONDS)
+      .message(input.message)
+      .metaInfo(meta.build());
+    if (input.phone) {
+      request.prefillUserLoginDetails(
+        PrefillUserLoginDetails.builder().phoneNumber(input.phone).build(),
       );
-      const replayed = (response as any)?.headers?.['x-idempotency-replayed'];
-      if (replayed === 'true' || replayed === true) {
-        this.logger.log(`CreateOrder idempotency replayed for ${idempotencyKey}`);
-      }
-      return response.data;
-    } catch (err: any) {
-      if (err?.response?.data?.type === 'idempotency_error') {
-        this.logger.error('Cashfree idempotency_error — key reused with different body', {
-          idempotencyKey,
-          error: err?.response?.data,
-        });
-        throw new BadRequestException('Payment order already exists with different details');
-      }
-      this.logger.error('Cashfree order creation failed', {
-        orderId: request.order_id,
-        requestId,
-        error: err?.response?.data || err?.message,
-      });
-      throw new InternalServerErrorException(err?.response?.data || err?.message || 'Failed to create payment order');
+    }
+
+    let response: { orderId: string; state: string; expireAt: number; redirectUrl: string };
+    try {
+      response = await this.phonepe.pay(request.build());
+    } catch (err) {
+      this.rethrowPhonePe(err, 'Failed to create payment order');
+    }
+
+    if (response.state !== 'PENDING' || !response.redirectUrl) {
+      throw new BadRequestException('Payment could not be started');
+    }
+    return response;
+  }
+
+  private async fetchOrderStatus(merchantOrderId: string) {
+    try {
+      return await this.phonepe.getOrderStatus(merchantOrderId);
+    } catch (err) {
+      this.rethrowPhonePe(err, 'Unable to verify payment status');
     }
   }
 
-  private async fetchCashfreeOrder(orderId: string) {
-    try {
-      const response = await this.withRateLimit(() =>
-        this.cashfree.PGFetchOrder(orderId, randomUUID()),
-      );
-      return response.data;
-    } catch (err: any) {
-      this.logger.error(`Cashfree fetch order failed for ${orderId}`, err?.response?.data || err?.message);
-      throw new InternalServerErrorException('Unable to verify payment status');
-    }
-  }
-
-  private async fetchSuccessfulPaymentId(orderId: string): Promise<string | null> {
-    try {
-      const response = await this.withRateLimit(() =>
-        this.cashfree.PGOrderFetchPayments(orderId, randomUUID()),
-      );
-      const paymentEntities = (response.data || []) as Array<{
-        payment_status?: string;
-        cf_payment_id?: string;
+  private async applyOrderStatus(
+    payment: Payment,
+    status: {
+      state?: string;
+      amount?: number;
+      metaInfo?: { udf1?: string };
+      paymentDetails?: Array<{
+        transactionId?: string;
+        state?: string;
+        errorCode?: string;
+        detailedErrorCode?: string;
       }>;
-      const successful = paymentEntities.find((p) => p.payment_status === 'SUCCESS');
-      return successful?.cf_payment_id || null;
-    } catch (err: any) {
-      this.logger.warn(`PGOrderFetchPayments failed for ${orderId}`, err?.response?.data || err?.message);
-      return null;
+      errorCode?: string;
+      detailedErrorCode?: string;
+    },
+    verifiedBy: VerifiedBy,
+  ): Promise<{ outcome: OrderOutcome; state: string; reason?: string }> {
+    const state = status.state || 'PENDING';
+    const latest = this.latestAttempt(status.paymentDetails);
+
+    if (state === 'COMPLETED') {
+      // Grant-time checks. PENDING and FAILED responses never grant, so a
+      // missing amount there must not pile up false discrepancy rows.
+      const amount = Number(status.amount);
+      if (!Number.isFinite(amount) || amount !== payment.amountPaise) {
+        await this.flagDiscrepancy(payment.id, status, 'amount mismatch', {
+          providerStatus: state,
+          expectedAmountPaise: payment.amountPaise,
+          actualAmountPaise: Number.isFinite(amount) ? amount : undefined,
+        });
+        return { outcome: 'mismatch', state, reason: 'Payment amount mismatch' };
+      }
+
+      const udf1 = status.metaInfo?.udf1;
+      if (udf1 && udf1 !== payment.userId) {
+        await this.flagDiscrepancy(payment.id, status, 'metaInfo user mismatch', {
+          providerStatus: state,
+        });
+        return { outcome: 'mismatch', state, reason: 'Payment user mismatch' };
+      }
+
+      const capturedNow = await this.capturePayment(
+        payment.id,
+        latest?.transactionId ?? null,
+        verifiedBy,
+      );
+      if (capturedNow) {
+        await this.grantCapturedEntitlements(payment);
+      }
+      return { outcome: 'completed', state };
+    }
+
+    if (state === 'FAILED' && payment.status !== 'captured') {
+      const reason = [latest?.errorCode || status.errorCode, latest?.detailedErrorCode || status.detailedErrorCode]
+        .filter(Boolean)
+        .join(' ') || 'Payment failed';
+      await this.db
+        .update(payments)
+        .set({
+          status: 'failed',
+          providerStatus: 'FAILED',
+          failureReason: reason,
+          updatedAt: new Date(),
+        })
+        .where(eq(payments.id, payment.id));
+      return { outcome: 'failed', state };
+    }
+
+    return { outcome: 'pending', state };
+  }
+
+  private latestAttempt<T>(details: T[] | undefined): T | undefined {
+    if (!details || details.length === 0) return undefined;
+    return details[details.length - 1];
+  }
+
+  private async applyRefundWebhook(
+    payload: Record<string, unknown>,
+    event: string,
+    payloadState: string,
+  ) {
+    const merchantRefundId = this.stringField(payload, 'merchantRefundId');
+    if (!merchantRefundId) {
+      this.logger.log(`Unhandled PhonePe refund webhook: ${event || '(missing)'}`);
+      return { received: true, ignored: true };
+    }
+
+    const eventId = webhookDedupKey(merchantRefundId, event || 'refund', payloadState);
+    const [existing] = await this.db
+      .select({ id: payments.id })
+      .from(payments)
+      .where(eq(payments.webhookEventId, eventId))
+      .limit(1);
+    if (existing) return { received: true, alreadyProcessed: true };
+
+    const [refund] = await this.db
+      .select()
+      .from(paymentRefunds)
+      .where(eq(paymentRefunds.refundId, merchantRefundId))
+      .limit(1);
+    if (!refund) {
+      this.logger.warn(`Refund webhook for unknown refund ${merchantRefundId}`);
+      return { received: true, unknownRefund: true };
+    }
+
+    let state = payloadState;
+    try {
+      const status = await this.phonepe.getRefundStatus(merchantRefundId);
+      state = this.rootState(status);
+    } catch (err) {
+      this.logPhonePe(err);
+      if (state !== 'FAILED' && state !== 'PENDING' && state !== 'CONFIRMED') {
+        return { received: true, pending: true };
+      }
+    }
+
+    await this.applyRefundState(refund.paymentId, merchantRefundId, state);
+    await this.db
+      .update(payments)
+      .set({ webhookEventId: eventId, updatedAt: new Date() })
+      .where(eq(payments.id, refund.paymentId));
+    return { received: true };
+  }
+
+  private async applyRefundState(paymentId: string, merchantRefundId: string, state: string) {
+    await this.db
+      .update(paymentRefunds)
+      .set({ refundStatus: state || 'PENDING' })
+      .where(eq(paymentRefunds.refundId, merchantRefundId));
+
+    if (state !== 'COMPLETED') return;
+
+    const [payment] = await this.db
+      .select()
+      .from(payments)
+      .where(eq(payments.id, paymentId))
+      .limit(1);
+    if (payment && payment.status !== 'refunded') {
+      await this.handleRefund(payment);
     }
   }
 
-  private assertAmountMatches(payment: Payment, cfOrder: { order_amount?: number; order_currency?: string }) {
-    const cfAmountPaise = Math.round(Number(cfOrder.order_amount) * 100);
-    if (cfAmountPaise !== payment.amountPaise || cfOrder.order_currency !== payment.currency) {
-      void this.flagDiscrepancy(payment.id, cfOrder, 'amount/currency mismatch', {
-        expectedAmountPaise: payment.amountPaise,
-        actualAmountPaise: cfAmountPaise,
-      });
-      throw new BadRequestException('Payment amount mismatch');
+  private async stampStatusCheck(payment: Payment) {
+    await this.db
+      .update(payments)
+      .set({
+        providerMetadata: {
+          ...this.metadata(payment),
+          lastStatusCheckAt: new Date().toISOString(),
+        },
+        updatedAt: new Date(),
+      })
+      .where(eq(payments.id, payment.id));
+  }
+
+  private metadata(payment: Payment): Record<string, unknown> {
+    return payment.providerMetadata && typeof payment.providerMetadata === 'object'
+      ? payment.providerMetadata
+      : {};
+  }
+
+  private async loadOwnedPayment(userId: string, orderId: string): Promise<Payment> {
+    const [payment] = await this.db
+      .select()
+      .from(payments)
+      .where(eq(payments.providerOrderId, orderId))
+      .limit(1);
+    if (!payment) throw new NotFoundException('Payment record not found');
+    if (payment.userId !== userId) {
+      throw new ForbiddenException('Payment does not belong to this user');
     }
+    return payment;
+  }
+
+  private assertPayableAmount(amountPaise: number) {
+    if (amountPaise < 100) {
+      throw new BadRequestException('Payment amount must be at least 100 paisa');
+    }
+  }
+
+  private rootState(status: { state?: string }): string {
+    return status.state || 'PENDING';
+  }
+
+  private stringField(payload: Record<string, unknown>, key: string): string | undefined {
+    const value = payload[key];
+    return typeof value === 'string' && value.length > 0 ? value : undefined;
+  }
+
+  private callbackHashMatches(username: string, password: string, authorization: string): boolean {
+    const expected = createHash('sha256').update(`${username}:${password}`).digest('hex');
+    const actual = Buffer.from(authorization);
+    const expectedBuf = Buffer.from(expected);
+    return expectedBuf.length === actual.length && timingSafeEqual(expectedBuf, actual);
+  }
+
+  private logPhonePe(error: unknown) {
+    if (error instanceof PhonePeException) {
+      this.logger.error('PhonePe request failed', {
+        code: error.code,
+        message: error.message,
+        httpStatusCode: error.httpStatusCode,
+        data: error.data,
+      });
+      return;
+    }
+    this.logger.error('PhonePe request failed', error instanceof Error ? error.message : error);
+  }
+
+  private rethrowPhonePe(error: unknown, fallback: string): never {
+    this.logPhonePe(error);
+    if (error instanceof PhonePeException) {
+      const status = error.httpStatusCode ?? 500;
+      if (status >= 400 && status < 500) {
+        throw new BadRequestException(error.message || fallback);
+      }
+    }
+    throw new InternalServerErrorException(fallback);
   }
 
   private async capturePayment(
@@ -793,7 +861,7 @@ export class PaymentsService {
       .set({
         status: 'captured',
         providerPaymentId,
-        providerStatus: 'PAID',
+        providerStatus: 'COMPLETED',
         verifiedBy,
         updatedAt: new Date(),
       })
@@ -860,11 +928,15 @@ export class PaymentsService {
       )
       .limit(1);
     if (!existingUnlock) {
-      await this.db.insert(unlockedContacts).values({
-        unlockerProfileId: profile.id,
-        unlockedProfileId: targetProfileId,
-        paymentId,
-      });
+      // The unique pair index makes a concurrent double insert a no-op.
+      await this.db
+        .insert(unlockedContacts)
+        .values({
+          unlockerProfileId: profile.id,
+          unlockedProfileId: targetProfileId,
+          paymentId,
+        })
+        .onConflictDoNothing();
     }
 
     const [existingSession] = await this.db
@@ -922,37 +994,19 @@ export class PaymentsService {
     return owner?.phone ?? null;
   }
 
-  private async withRateLimit<T>(op: () => Promise<T>): Promise<T> {
-    let attempt = 0;
-    while (attempt < 3) {
-      try {
-        return await op();
-      } catch (err: any) {
-        const status = err?.response?.status;
-        if (status !== 429) throw err;
-        const retryAfter = Number(err?.response?.headers?.['x-ratelimit-retry']) || 2 ** attempt;
-        this.logger.warn(
-          `Cashfree rate limited; retrying in ${retryAfter}s (attempt ${attempt + 1})`,
-        );
-        await new Promise((r) => setTimeout(r, Math.min(retryAfter, 60) * 1000));
-        attempt += 1;
-      }
-    }
-    throw new InternalServerErrorException('Cashfree rate limit exceeded');
-  }
-
   private generateOrderId(profileId: string): string {
-    return `cf_${profileId.substring(0, 8)}_${Date.now().toString(36)}`;
+    return `pp_${profileId.substring(0, 8)}_${Date.now().toString(36)}`;
   }
 
-  private toExpiryIso(offsetMinutes: number): string {
-    return new Date(Date.now() + offsetMinutes * 60_000).toISOString();
+  private generateRefundId(paymentId: string): string {
+    const nonce = Math.random().toString(36).slice(2, 8);
+    return `rf_${paymentId.substring(0, 8)}_${Date.now().toString(36)}_${nonce}`;
   }
 
-  private toCustomerPhone(phone?: string | null): string {
+  private optionalPhone(phone?: string | null): string | undefined {
     const digits = (phone || '').replace(/\D/g, '');
     if (digits.length >= 10) return digits.slice(-10);
-    throw new BadRequestException('A valid customer phone is required to create a payment order');
+    return undefined;
   }
 
   private header(
@@ -962,11 +1016,5 @@ export class PaymentsService {
     const raw = headers[name] ?? headers[name.toLowerCase()];
     if (Array.isArray(raw)) return raw[0];
     return raw;
-  }
-
-  private parseWebhookTimestamp(ts: string): number {
-    const n = Number(ts);
-    if (!Number.isFinite(n)) return NaN;
-    return n < 1e12 ? n * 1000 : n;
   }
 }

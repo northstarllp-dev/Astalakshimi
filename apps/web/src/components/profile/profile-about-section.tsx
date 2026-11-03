@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import Link from "next/link"
+import { useRouter } from "next/navigation"
 import { Sparkles, Phone, FileText, Eye, Download, Lock } from "lucide-react"
 import { cn, getMediaUrl } from "@/lib/utils"
 import { HoroscopePreview } from "@/components/profile/horoscope-preview"
@@ -101,6 +102,7 @@ export function ProfileAboutSection({
   initialMutualConnect = false,
   contactAccess,
 }: ProfileAboutSectionProps) {
+  const router = useRouter()
   const horoscopeDialog = useMutualUnlockDialog()
   const [contactOpen, setContactOpen] = React.useState(false)
   const [revealOpen, setRevealOpen] = React.useState(false)
@@ -286,12 +288,14 @@ export function ProfileAboutSection({
         open={contactOpen}
         onOpenChange={setContactOpen}
         profileId={profileId}
+        phone={storedPhone}
         access={contactAccess}
         onUnlocked={(phone) => {
           if (phone) {
             setStoredPhone(phone)
             setIsRevealed(true)
           }
+          router.refresh()
         }}
       />
       <Dialog open={revealOpen} onOpenChange={setRevealOpen}>

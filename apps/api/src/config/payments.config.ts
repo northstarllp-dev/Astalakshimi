@@ -4,44 +4,36 @@ import { Logger } from '@nestjs/common';
 const logger = new Logger('PaymentsConfig');
 
 export default registerAs('payments', () => {
-  const clientId = process.env.CASHFREE_CLIENT_ID?.trim() || '';
-  const clientSecret = process.env.CASHFREE_CLIENT_SECRET?.trim() || '';
-  const webhookSecret = process.env.CASHFREE_WEBHOOK_SECRET?.trim() || '';
-  const environment = process.env.CASHFREE_ENVIRONMENT?.trim() || 'sandbox';
-  const apiVersion = process.env.CASHFREE_API_VERSION?.trim() || '2025-01-01';
-  const webhookReplayWindowMs =
-    Number(process.env.CASHFREE_WEBHOOK_REPLAY_WINDOW_MS) || 5 * 60_000;
-  const webhookIpAllowlistEnabled =
-    process.env.PAYMENTS_WEBHOOK_IP_ALLOWLIST_ENABLED === 'true';
-  const webhookIps = (process.env.CASHFREE_WEBHOOK_IPS || '')
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean);
+  const clientId = process.env.PHONEPE_CLIENT_ID?.trim() || '';
+  const clientSecret = process.env.PHONEPE_CLIENT_SECRET?.trim() || '';
+  const clientVersionRaw = process.env.PHONEPE_CLIENT_VERSION?.trim() || '';
+  const clientVersion = Number(clientVersionRaw);
+  const environment = process.env.PHONEPE_ENVIRONMENT?.trim() || 'sandbox';
+  const webhookUsername = process.env.PHONEPE_WEBHOOK_USERNAME?.trim() || '';
+  const webhookPassword = process.env.PHONEPE_WEBHOOK_PASSWORD?.trim() || '';
 
-  if (!clientId || !clientSecret) {
+  if (!clientId || !clientSecret || !clientVersionRaw || !Number.isFinite(clientVersion)) {
     throw new Error(
-      'Refusing to start: CASHFREE_CLIENT_ID and CASHFREE_CLIENT_SECRET are required.',
+      'Refusing to start: PHONEPE_CLIENT_ID, PHONEPE_CLIENT_SECRET, and PHONEPE_CLIENT_VERSION are required.',
     );
   }
 
   if (!['sandbox', 'production'].includes(environment)) {
-    throw new Error('CASHFREE_ENVIRONMENT must be "sandbox" or "production".');
+    throw new Error('PHONEPE_ENVIRONMENT must be "sandbox" or "production".');
   }
 
-  if (!webhookSecret) {
+  if (!webhookUsername || !webhookPassword) {
     logger.warn(
-      'CASHFREE_WEBHOOK_SECRET is not set. Webhook signature verification will reject all webhooks until configured.',
+      'PHONEPE_WEBHOOK_USERNAME or PHONEPE_WEBHOOK_PASSWORD is not set. Webhook verification will reject callbacks until both are configured.',
     );
   }
 
   return {
-    cashfreeClientId: clientId,
-    cashfreeClientSecret: clientSecret,
-    cashfreeWebhookSecret: webhookSecret,
-    cashfreeEnvironment: environment as 'sandbox' | 'production',
-    cashfreeApiVersion: apiVersion,
-    webhookReplayWindowMs,
-    webhookIpAllowlistEnabled,
-    cashfreeWebhookIps: webhookIps,
+    phonepeClientId: clientId,
+    phonepeClientSecret: clientSecret,
+    phonepeClientVersion: clientVersion,
+    phonepeEnvironment: environment as 'sandbox' | 'production',
+    phonepeWebhookUsername: webhookUsername,
+    phonepeWebhookPassword: webhookPassword,
   };
 });

@@ -2,7 +2,7 @@ import {
   pgTable,
   uuid,
   timestamp,
-  index,
+  uniqueIndex,
   varchar,
 } from 'drizzle-orm/pg-core';
 import { profiles } from './profiles';
@@ -23,7 +23,9 @@ export const unlockedContacts = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [
-    index('unlocked_contacts_profiles_idx').on(table.unlockerProfileId, table.unlockedProfileId),
+    // One unlock per profile pair, whether it came from monthly quota or a
+    // ₹29 payment. Backed by migration 0022.
+    uniqueIndex('unlocked_contacts_pair_unique').on(table.unlockerProfileId, table.unlockedProfileId),
   ]
 );
 

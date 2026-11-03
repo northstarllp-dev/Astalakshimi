@@ -68,19 +68,20 @@ and fails closed if delivery is not configured.
 | `AWS_S3_VAULT_BUCKET`     | `ashtalakshmi-verification`                  |
 | `CLOUDFRONT_URL`          | *(empty or your CDN)*                        |
 
-### Payments (Cashfree)
+### Payments (PhonePe)
 
-| Var | Production | Notes |
+| Var | UAT / production | Notes |
 | --- | --- | --- |
-| `CASHFREE_CLIENT_ID` | Merchant App ID | **Fail-fast:** API refuses to start without this. |
-| `CASHFREE_CLIENT_SECRET` | Merchant secret | **Fail-fast.** |
-| `CASHFREE_WEBHOOK_SECRET` | Dashboard webhook secret | Usually the client secret. Unsigned webhooks are rejected until set. |
-| `CASHFREE_ENVIRONMENT` | `production` | Must be `sandbox` or `production`. |
-| `CASHFREE_API_VERSION` | `2025-01-01` | Team collection version. |
-| `PAYMENTS_WEBHOOK_IP_ALLOWLIST_ENABLED` | `true` in prod | Optional in sandbox. |
-| `CASHFREE_WEBHOOK_IPS` | Prod source IPs | See `docs/payments/cashfree-runbook.md`. |
-| `FRONTEND_URL` | Public web origin | Used as Cashfree `return_url`. |
-| `API_PUBLIC_URL` | Public API origin including `/api` | Used as Cashfree `notify_url`. |
+| `PHONEPE_CLIENT_ID` | Sandbox id until sign-off | **Fail-fast:** API refuses to start without this. |
+| `PHONEPE_CLIENT_SECRET` | Sandbox secret until sign-off | **Fail-fast.** |
+| `PHONEPE_CLIENT_VERSION` | Dashboard version | **Fail-fast.** No default. |
+| `PHONEPE_ENVIRONMENT` | `sandbox` until sign-off | `production` only after UAT sign-off is acknowledged. |
+| `PHONEPE_WEBHOOK_USERNAME` | Callback username | Webhooks are rejected until set. |
+| `PHONEPE_WEBHOOK_PASSWORD` | Callback password | SHA256 of `username:password`. |
+| `FRONTEND_URL` | Public web origin | Sent as PhonePe `redirectUrl`. |
+| `API_PUBLIC_URL` | Public API origin including `/api` | UAT webhook is `POST {API_PUBLIC_URL}/payments/webhook/phonepe`. |
+
+See `docs/payments/cashfree-runbook.md` for the sandbox and UAT checklist. The shared API stays on sandbox credentials while preview and production hosts use it.
 
 ### App
 
