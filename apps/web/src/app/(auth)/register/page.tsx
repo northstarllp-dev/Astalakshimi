@@ -550,9 +550,18 @@ function Step1AccountCreation({
       {/* Consent */}
       <label className="flex items-start gap-3 text-xs leading-relaxed text-muted-foreground cursor-pointer">
         <input type="checkbox" className="mt-0.5 h-4 w-4 accent-primary" {...form.register("terms")} />
-        By continuing, you agree to our Terms of Service and Privacy Policy. Profiles are screened
-        before they go live.
-          </label>
+        <span>
+          By continuing, you agree to our{" "}
+          <Link href="/terms" className="font-medium text-primary underline-offset-2 hover:underline">
+            Terms of Service
+          </Link>{" "}
+          and{" "}
+          <Link href="/privacy" className="font-medium text-primary underline-offset-2 hover:underline">
+            Privacy Policy
+          </Link>
+          . Profiles are screened before they go live.
+        </span>
+      </label>
       {form.formState.errors.terms && (
         <p className="text-xs text-destructive">{form.formState.errors.terms.message}</p>
       )}

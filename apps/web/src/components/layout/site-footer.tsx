@@ -25,6 +25,9 @@ const columns = [
     links: [
       { href: "#how", label: "How it works" },
       { href: "#trust", label: "Safety & privacy" },
+      { href: "/terms", label: "Terms of Use" },
+      { href: "/privacy", label: "Privacy Policy" },
+      { href: "/refund", label: "Refunds" },
     ],
   },
 ]
@@ -39,6 +42,19 @@ export function SiteFooter() {
           <p className="max-w-xs text-sm leading-relaxed text-white/70">
             South Indian-inspired design. Pan-India matchmaking for families who value community, privacy, and verified profiles.
           </p>
+          <div className="space-y-1 text-sm text-white/70">
+            <p className="font-semibold tracking-wide text-secondary">Sri Astalakshmi Groups</p>
+            <p>
+              <a href="tel:+919789254680" className="hover:text-white">
+                +91 97892 54680
+              </a>
+            </p>
+            <p>
+              <a href="mailto:sriashtalakshmimatrimony@gmail.com" className="break-all hover:text-white">
+                sriashtalakshmimatrimony@gmail.com
+              </a>
+            </p>
+          </div>
         </div>
         {columns.map((col) => (
           <div key={col.title}>
@@ -57,7 +73,7 @@ export function SiteFooter() {
       </div>
       <TempleDivider className="mx-auto max-w-xs opacity-80" />
       <div className="px-4 py-4 text-center text-xs text-white/50">
-        © {new Date().getFullYear()} Astalakshimi Matrimony. All rights reserved.
+        © {new Date().getFullYear()} Sri Astalakshmi Groups. All rights reserved.
       </div>
     </footer>
   )

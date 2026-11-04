@@ -44,6 +44,7 @@ Open [http://localhost:3000](http://localhost:3000).
 | Path | Group |
 | --- | --- |
 | `/` | `(public)` landing |
+| `/terms`, `/privacy`, `/refund` | `(public)` legal (Privacy & Refund stubs) |
 | `/login`, `/register` | `(auth)` |
 | `/dashboard` | Discover  search & browse |
 | `/search` | search + filters |
