@@ -80,7 +80,7 @@ jobs:
       - name: Verify public health endpoint
         run: |
           for i in $(seq 1 10); do
-            if curl -sf -m 10 "http://${{ secrets.EC2_HOST }}/api/health" | grep -q '"database":"healthy"'; then
+            if curl -sf -m 10 "https://api.salmamatrimony.in/api/health" | grep -q '"database":"healthy"'; then
               echo "Public health check passed"
               exit 0
             fi
