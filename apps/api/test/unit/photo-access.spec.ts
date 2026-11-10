@@ -23,38 +23,45 @@ describe('photo-access blur helpers', () => {
     expect(photoBlurToPrivacy('never')).toBe('visible');
   });
 
-  it('computeBlurDecision respects never / mutual / owner', () => {
+  it('computeBlurDecision: always is hidden unless owner (even after accepted)', () => {
     expect(
-      computeBlurDecision({
-        photoBlur: 'always',
-        isAccepted: false,
-        viewerUserId: 'v',
-        ownerUserId: 'o',
-      }).blurPhoto,
-    ).toBe(true);
+      computeBlurDecision({ photoBlur: 'always', isAccepted: false, viewerUserId: 'v', ownerUserId: 'o' }),
+    ).toEqual({ blurPhoto: true, withholdKey: true });
     expect(
-      computeBlurDecision({
-        photoBlur: 'never',
-        isAccepted: false,
-        viewerUserId: 'v',
-        ownerUserId: 'o',
-      }).blurPhoto,
-    ).toBe(false);
+      computeBlurDecision({ photoBlur: 'always', isAccepted: true, viewerUserId: 'v', ownerUserId: 'o' }),
+    ).toEqual({ blurPhoto: true, withholdKey: true });
+  });
+
+  it('computeBlurDecision: never is always visible', () => {
     expect(
-      computeBlurDecision({
-        photoBlur: 'always',
-        isAccepted: true,
-        viewerUserId: 'v',
-        ownerUserId: 'o',
-      }).blurPhoto,
-    ).toBe(false);
+      computeBlurDecision({ photoBlur: 'never', isAccepted: false, viewerUserId: 'v', ownerUserId: 'o' }),
+    ).toEqual({ blurPhoto: false, withholdKey: false });
     expect(
-      computeBlurDecision({
-        photoBlur: 'always',
-        isAccepted: false,
-        viewerUserId: 'o',
-        ownerUserId: 'o',
-      }).blurPhoto,
-    ).toBe(false);
+      computeBlurDecision({ photoBlur: 'never', isAccepted: true, viewerUserId: 'v', ownerUserId: 'o' }),
+    ).toEqual({ blurPhoto: false, withholdKey: false });
+  });
+
+  it('computeBlurDecision: when_not_connected unblurs after accepted connection', () => {
+    expect(
+      computeBlurDecision({ photoBlur: 'when_not_connected', isAccepted: false, viewerUserId: 'v', ownerUserId: 'o' }),
+    ).toEqual({ blurPhoto: true, withholdKey: true });
+    expect(
+      computeBlurDecision({ photoBlur: 'when_not_connected', isAccepted: true, viewerUserId: 'v', ownerUserId: 'o' }),
+    ).toEqual({ blurPhoto: false, withholdKey: false });
+  });
+
+  it('computeBlurDecision: owner always sees own photos', () => {
+    expect(
+      computeBlurDecision({ photoBlur: 'always', isAccepted: false, viewerUserId: 'o', ownerUserId: 'o' }),
+    ).toEqual({ blurPhoto: false, withholdKey: false });
+    expect(
+      computeBlurDecision({ photoBlur: 'when_not_connected', isAccepted: false, viewerUserId: 'o', ownerUserId: 'o' }),
+    ).toEqual({ blurPhoto: false, withholdKey: false });
+  });
+
+  it('computeBlurDecision: unknown/null photoBlur defaults to always (hidden + withheld)', () => {
+    expect(
+      computeBlurDecision({ photoBlur: undefined, isAccepted: false, viewerUserId: 'v', ownerUserId: 'o' }),
+    ).toEqual({ blurPhoto: true, withholdKey: true });
   });
 });

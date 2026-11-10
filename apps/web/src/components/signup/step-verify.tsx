@@ -258,23 +258,21 @@ export function Step6Verify({
           setError("This photo is already on your profile.")
           continue
         }
-        const previewUrl = await readFileAsDataUrl(file)
-        let key = `profiles/${Date.now()}_${file.name.replace(/[^a-zA-Z0-9.-]/g, "_")}`
-        let storedHash = hash
-
-          try {
-            const { s3Key, contentHash } = await apiClient.media.uploadMediaFile(file, "profile_photo")
-            key = s3Key
-            storedHash = contentHash || hash
-            photoHashesRef.current.push(storedHash)
-          } catch (uploadErr) {
-            console.warn("[Media] Upload fallback to mock key:", uploadErr)
-            photoHashesRef.current.push(hash)
-          }
-
-        nextPhotos.push(previewUrl)
-        nextKeys.push(key)
-        nextHashes.push(storedHash)
+        try {
+          const previewUrl = await readFileAsDataUrl(file)
+          const { s3Key, contentHash } = await apiClient.media.uploadMediaFile(file, "profile_photo")
+          const storedHash = contentHash || hash
+          photoHashesRef.current.push(storedHash)
+          nextPhotos.push(previewUrl)
+          nextKeys.push(s3Key)
+          nextHashes.push(storedHash)
+        } catch (uploadErr) {
+          setError(
+            uploadErr instanceof Error
+              ? uploadErr.message
+              : "Failed to upload photo. Please try again.",
+          )
+        }
       }
       updateData({
         photos: nextPhotos,
@@ -474,7 +472,7 @@ export function Step6Verify({
             e.target.value = ""
           }}
         />
-        <p className="flex items-start gap-2 rounded-xl bg-primary/5 px-3 py-2 text-xs text-primary">
+        <p className="flex items-start gap-2 rounded-xl bg-primary/10 px-3 py-2 text-xs text-primary">
           <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" />
           Photos are not shown to other members until verification is complete.
         </p>
@@ -489,7 +487,7 @@ export function Step6Verify({
           </p>
         </div>
 
-        <div className="space-y-3 rounded-2xl border border-border bg-card p-3">
+        <div className="space-y-3 rounded-2xl border border-border bg-card p-4">
           <div className="flex items-center gap-2 text-sm font-semibold">
             <Camera className="h-4 w-4" />
             Live selfie

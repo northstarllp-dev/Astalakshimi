@@ -236,7 +236,7 @@ describe('MatchesService.getTopMatches (prefs-based basic matching)', () => {
   });
 
   it('does not blur the photo when an accepted connection exists', async () => {
-    const mockSettings = [{ userId: 'm-user-1', photoBlur: 'always' }];
+    const mockSettings = [{ userId: 'm-user-1', photoBlur: 'when_not_connected' }];
     const mockConnections = [{ senderProfileId: 'curr-1', receiverProfileId: 'match-1', status: 'accepted' }];
 
     mockDb.select = mockQueryBuilder([

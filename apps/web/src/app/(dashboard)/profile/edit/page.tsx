@@ -234,6 +234,8 @@ export default function ProfileEditPage() {
   const [dragIndex, setDragIndex] = React.useState<number | null>(null)
   const [photoBusy, setPhotoBusy] = React.useState(false)
   const [replaceIndex, setReplaceIndex] = React.useState<number | null>(null)
+  const [photoError, setPhotoError] = React.useState("")
+  const [horoscopeError, setHoroscopeError] = React.useState("")
   const [activeTab, setActiveTab] = React.useState("basics")
   const photoHashesRef = React.useRef(new Set<string>())
   const fileRef = React.useRef<HTMLInputElement>(null)
@@ -345,7 +347,7 @@ export default function ProfileEditPage() {
         try {
           const hash = await hashFile(file)
           if (photoHashesRef.current.has(hash)) {
-            alert("This photo is already on your profile.")
+            setPhotoError("This photo is already on your profile.")
             continue
           }
           const { s3Key, contentHash } = await apiClient.media.uploadMediaFile(file, "profile_photo")
@@ -355,7 +357,7 @@ export default function ProfileEditPage() {
         } catch (err) {
           console.error("[Media] Upload failed:", err)
           const message = err instanceof Error ? err.message : "Failed to upload photo. Please try again."
-          alert(message)
+          setPhotoError(message)
         }
       }
     } finally {
@@ -371,14 +373,14 @@ export default function ProfileEditPage() {
     if (!file || index == null) return
     const existing = photoItems[index]
     if (!existing?.canReorder) {
-      alert("Save your profile and reload before replacing this photo.")
+      setPhotoError("Save your profile and reload before replacing this photo.")
       return
     }
     setPhotoBusy(true)
     try {
       const hash = await hashFile(file)
       if (photoHashesRef.current.has(hash)) {
-        alert("This photo is already on your profile.")
+        setPhotoError("This photo is already on your profile.")
         return
       }
       const { s3Key, contentHash } = await apiClient.media.uploadMediaFile(file, "profile_photo")
@@ -403,7 +405,7 @@ export default function ProfileEditPage() {
       await deletePhotoMutation.mutateAsync(existing.id)
     } catch (err) {
       console.error("[Media] Replace failed:", err)
-      alert(err instanceof Error ? err.message : "Failed to replace photo.")
+      setPhotoError(err instanceof Error ? err.message : "Failed to replace photo.")
     } finally {
       setPhotoBusy(false)
       if (replaceFileRef.current) replaceFileRef.current.value = ""
@@ -415,7 +417,7 @@ export default function ProfileEditPage() {
     if (!file) return
     const invalid = validateHoroscopeFile(file)
     if (invalid) {
-      alert(invalid)
+      setHoroscopeError(invalid)
       return
     }
     try {
@@ -427,7 +429,7 @@ export default function ProfileEditPage() {
       })
     } catch (err) {
       console.error("[Media] Horoscope upload failed:", err)
-      alert("Failed to upload horoscope file.")
+      setHoroscopeError("Failed to upload horoscope file.")
     }
   }
 
@@ -443,7 +445,7 @@ export default function ProfileEditPage() {
       try {
         await deletePhotoMutation.mutateAsync(photo.id)
       } catch (err) {
-        alert(err instanceof Error ? err.message : "Failed to delete photo.")
+        setPhotoError(err instanceof Error ? err.message : "Failed to delete photo.")
       } finally {
         setPhotoBusy(false)
       }
@@ -459,14 +461,14 @@ export default function ProfileEditPage() {
     const next = reorderPhotoList(photoItems, from, to)
     const serverIds = serverPhotoIdsForReorder(next)
     if (!serverIds) {
-      alert("Photos are still syncing. Wait a moment, then try again — or reload the page.")
+      setPhotoError("Photos are still syncing. Wait a moment, then reload the page and try again.")
       return
     }
     setPhotoBusy(true)
     try {
       await reorderPhotosMutation.mutateAsync(serverIds)
     } catch (err) {
-      alert(err instanceof Error ? err.message : "Failed to reorder photos.")
+      setPhotoError(err instanceof Error ? err.message : "Failed to reorder photos.")
     } finally {
       setPhotoBusy(false)
       setDragIndex(null)
@@ -1099,6 +1101,11 @@ export default function ProfileEditPage() {
         {photoBusy && (
           <p className="text-xs font-medium text-muted-foreground">Updating photos…</p>
         )}
+        {photoError && (
+          <p className="rounded-lg border border-destructive/25 bg-destructive/5 px-3 py-2 text-xs text-destructive">
+            {photoError}
+          </p>
+        )}
 
         <input
           ref={fileRef}
@@ -1164,18 +1171,33 @@ export default function ProfileEditPage() {
                   <Trash2 className="h-3.5 w-3.5" />
                 </button>
 
-                {i !== 0 && photo.canReorder && (
-                  <div className="absolute inset-x-0 bottom-0 z-10 flex flex-col gap-1 bg-gradient-to-t from-black/70 to-transparent p-1.5 pt-6">
+                {photo.canReorder && (
+                  <div className="absolute inset-x-0 bottom-0 z-10 flex gap-1.5 bg-gradient-to-t from-black/70 to-transparent p-1.5 pt-6">
+                    {i !== 0 && (
+                      <button
+                        type="button"
+                        disabled={photoBusy}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void setPrimary(i);
+                        }}
+                        className="flex-1 rounded-full bg-primary px-2 py-1 text-[10px] font-semibold text-primary-foreground disabled:opacity-50"
+                      >
+                        Set primary
+                      </button>
+                    )}
                     <button
                       type="button"
                       disabled={photoBusy}
                       onClick={(e) => {
                         e.stopPropagation();
-                        void setPrimary(i);
+                        setPhotoError("");
+                        setReplaceIndex(i);
+                        replaceFileRef.current?.click();
                       }}
-                      className="w-full rounded-full bg-primary px-2 py-1 text-[10px] font-semibold text-primary-foreground disabled:opacity-50"
+                      className="flex-1 rounded-full border border-white/40 bg-white/15 px-2 py-1 text-[10px] font-semibold text-white backdrop-blur-sm hover:bg-white/25 disabled:opacity-50"
                     >
-                      Set primary
+                      Replace
                     </button>
                   </div>
                 )}
@@ -1275,6 +1297,11 @@ export default function ProfileEditPage() {
               Horoscope file · optional
             </span>
           </div>
+          {horoscopeError && (
+            <p className="mt-2 rounded-lg border border-destructive/25 bg-destructive/5 px-3 py-2 text-xs text-destructive">
+              {horoscopeError}
+            </p>
+          )}
           {data.horoscopeName ? (
             <div className="mt-3 space-y-3">
               <div className="flex min-w-0 items-center gap-3">

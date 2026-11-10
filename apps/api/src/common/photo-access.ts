@@ -4,13 +4,9 @@ import type { Database } from '@astalakshimi/database';
 
 /**
  * Owner-side setting controlling when a photo should be hidden from viewers.
- * - `always`             -> hidden from everyone except accepted connections
+ * - `always`             -> hidden from everyone except the owner
  * - `when_not_connected` -> hidden unless there is an accepted connection
  * - `never`              -> always visible
- *
- * NOTE: `always` and `when_not_connected` are currently equivalent; both reduce
- * to "hide unless accepted". They are kept distinct so the distinction can be
- * implemented later without a migration.
  */
 export type PhotoBlurSetting = 'always' | 'when_not_connected' | 'never';
 
@@ -41,10 +37,9 @@ export type BlurDecision = {
   /** True when the viewer is not allowed to see the photo. */
   blurPhoto: boolean;
   /**
-   * True when the caller should hide the original photo from the viewer.
-   * The key is still sent so the client can render a CSS-blurred preview
-   * under a lock overlay — CSS blur is not a secrecy control (the media
-   * bucket is public), it is the product treatment for locked photos.
+   * True when the caller must omit the S3 key entirely. The media bucket is
+   * publicly readable, so a key sent to the browser is viewable regardless of
+   * any CSS blur — withholding the key is the real privacy control.
    */
   withholdKey: boolean;
 };
@@ -52,8 +47,14 @@ export type BlurDecision = {
 /**
  * Single source of truth for photo visibility.
  *
- * The owner always sees their own photos. Everyone else needs an accepted
- * connection unless the owner chose `never`.
+ * The owner always sees their own photos.
+ * - `never`              -> visible to everyone
+ * - `when_not_connected` -> visible only after an accepted connection
+ * - `always`             -> visible only to the owner
+ *
+ * When a photo is hidden the S3 key is withheld (not sent to the client);
+ * CSS blur is a product affordance, not a secrecy control (the media bucket
+ * is publicly readable).
  */
 export function computeBlurDecision(params: {
   photoBlur: string | null | undefined;
@@ -66,12 +67,11 @@ export function computeBlurDecision(params: {
   const isOwner = Boolean(viewerUserId && ownerUserId && viewerUserId === ownerUserId);
   if (isOwner) return { blurPhoto: false, withholdKey: false };
 
-  if (isAccepted) return { blurPhoto: false, withholdKey: false };
-
   const setting = normalizePhotoBlur(photoBlur);
   if (setting === 'never') return { blurPhoto: false, withholdKey: false };
+  if (setting === 'when_not_connected' && isAccepted) return { blurPhoto: false, withholdKey: false };
 
-  return { blurPhoto: true, withholdKey: false };
+  return { blurPhoto: true, withholdKey: true };
 }
 
 const REAL_PROFILE_PHOTO_KEY =

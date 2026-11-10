@@ -63,6 +63,7 @@ describe('Feature 7: Shortlisting - ShortlistsService (Unit Tests)', () => {
           createdAt: new Date(),
           targetProfile: {
             id: 'prof-target',
+            userId: 'user-target',
             fullName: 'Target User',
             dob: '1995-05-15',
           },
@@ -83,7 +84,7 @@ describe('Feature 7: Shortlisting - ShortlistsService (Unit Tests)', () => {
         [{ id: 'prof-curr' }], // getProfileId
         mockShortlists, // userShortlists query
         mockPhotos, // photos query
-        [], // user settings
+        [{ userId: 'user-target', photoBlur: 'never' }], // user settings
         [], // accepted interests
         [], // verifications
       ]);

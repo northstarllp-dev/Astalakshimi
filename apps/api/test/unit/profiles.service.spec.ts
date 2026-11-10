@@ -1365,26 +1365,33 @@ describe('Feature 2: Profiles - ProfilesService (Unit Tests)', () => {
         if (selectCall === 1) {
           return resolveLimit([targetProfile]);
         }
-        // Promise.all: family, lifestyle, horoscope, verification, photos
-        if (selectCall >= 2 && selectCall <= 5) {
+        // 2-6: family, lifestyle, horoscope, verification, partnerPrefs
+        if (selectCall >= 2 && selectCall <= 6) {
           return resolveLimit([]);
         }
-        if (selectCall === 6) {
+        // 7: photos
+        if (selectCall === 7) {
           return resolveLimit([{ id: 'p1', s3Key: 'key.jpg', isPrimary: true, displayOrder: 0 }]);
         }
-        if (selectCall === 7) {
-          // viewer profile (blocks)
-          return resolveLimit([{ id: 'viewer-prof' }]);
-        }
+        // 8-10: loadViewerContext (viewer, prefs, paid)
         if (selectCall === 8) {
-          // userSettings photoBlur
-          return resolveLimit([{ photoBlur: 'always' }]);
+          return resolveLimit([{ id: 'viewer-prof' }]);
         }
         if (selectCall === 9) {
-          // viewer profile for mutual connect
+          return resolveLimit([]);
+        }
+        if (selectCall === 10) {
+          return resolveLimit([]);
+        }
+        // 11: userSettings photoBlur
+        if (selectCall === 11) {
+          return resolveLimit([{ photoBlur: 'always' }]);
+        }
+        // 12: getMutualConnectState viewer profile
+        if (selectCall === 12) {
           return resolveLimit([{ id: 'viewer-prof' }]);
         }
-        // interests — no accepted connection
+        // 13: no accepted connection
         return resolveLimit([]);
       });
 
@@ -1418,23 +1425,38 @@ describe('Feature 2: Profiles - ProfilesService (Unit Tests)', () => {
         if (selectCall === 1) {
           return resolveLimit([targetProfile]);
         }
-        if (selectCall >= 2 && selectCall <= 5) {
+        // 2-6: family, lifestyle, horoscope, verification, partnerPrefs
+        if (selectCall >= 2 && selectCall <= 6) {
           return resolveLimit([]);
         }
-        if (selectCall === 6) {
+        // 7: photos
+        if (selectCall === 7) {
           return resolveLimit([{ id: 'p1', s3Key: 'key.jpg', isPrimary: true, displayOrder: 0 }]);
         }
-        if (selectCall === 7) {
-          return resolveLimit([{ id: 'viewer-prof' }]);
-        }
+        // 8-10: loadViewerContext (viewer, prefs, paid)
         if (selectCall === 8) {
-          return resolveLimit([{ photoBlur: 'always' }]);
+          return resolveLimit([{ id: 'viewer-prof' }]);
         }
         if (selectCall === 9) {
+          return resolveLimit([]);
+        }
+        if (selectCall === 10) {
+          return resolveLimit([]);
+        }
+        // 11: userSettings photoBlur
+        if (selectCall === 11) {
+          return resolveLimit([{ photoBlur: 'when_not_connected' }]);
+        }
+        // 12: getMutualConnectState viewer profile
+        if (selectCall === 12) {
           return resolveLimit([{ id: 'viewer-prof' }]);
         }
-        // Accepted connection exists
-        return resolveLimit([{ id: 'interest-1', status: 'accepted' }]);
+        // 13: accepted connection exists
+        if (selectCall === 13) {
+          return resolveLimit([{ id: 'interest-1', status: 'accepted' }]);
+        }
+        // 14: owner phone
+        return resolveLimit([{ phone: '9999999999' }]);
       });
 
       mockDb.insert.mockReturnValue({

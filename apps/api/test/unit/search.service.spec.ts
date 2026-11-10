@@ -136,6 +136,7 @@ describe('Feature 6: Search & Filtering - SearchService (Unit Tests)', () => {
           status: 'approved',
         },
       ],
+      settings: [{ userId: 'user-target', photoBlur: 'never' }],
     });
 
     const result = await searchService.searchProfiles('curr-user-id', {});
