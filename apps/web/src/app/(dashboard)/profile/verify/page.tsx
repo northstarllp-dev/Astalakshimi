@@ -16,7 +16,14 @@ export default function ProfileVerifyPage() {
   const [draft, setDraft] = React.useState<SignupData | null>(null)
 
   React.useEffect(() => {
-    if (profile) setDraft({ ...profile })
+    if (profile) {
+      const rejected = profile.verificationStatus === "rejected"
+      setDraft({
+        ...profile,
+        // Clear rejected docs so the member must re-upload fresh selfie/ID.
+        ...(rejected ? { selfieS3Key: "", selfiePhoto: "", govtIdS3Key: "", govtIdPhoto: "" } : {}),
+      })
+    }
   }, [profile])
 
   if (isPending || !draft) {

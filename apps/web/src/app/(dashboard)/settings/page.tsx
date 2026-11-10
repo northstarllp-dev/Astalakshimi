@@ -11,7 +11,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { useProfileQuery, useSaveSettingsMutation, useSettingsQuery } from "@/hooks/queries"
-import { ArrowLeft, LogOut } from "lucide-react"
+import { AlertCircle, ArrowLeft, CheckCircle2, Clock3, LogOut, ShieldCheck } from "lucide-react"
 import { cn } from "@/lib/utils"
 
 type UserSettings = any;
@@ -47,6 +47,54 @@ export default function SettingsPage() {
           <p className="text-sm text-muted-foreground">Privacy, visibility, and account</p>
         </div>
       </div>
+
+      {/* Verification status */}
+      <section className="space-y-4 rounded-2xl border border-border bg-card p-5 shadow-sm">
+        <h2 className="font-serif text-lg font-bold">Verification</h2>
+        {profile?.verificationStatus === "rejected" ? (
+          <div className="flex items-start gap-3 rounded-xl border border-destructive/40 bg-destructive/5 px-3 py-3">
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-semibold text-destructive">Verification rejected</p>
+              <p className="mt-0.5 text-sm text-muted-foreground">
+                {profile.rejectionReason || "Your verification documents could not be approved."}
+              </p>
+              <Link href="/profile/verify" className="mt-2 inline-block">
+                <Button size="sm" className="h-8 rounded-md">Re-upload selfie / ID</Button>
+              </Link>
+            </div>
+          </div>
+        ) : profile?.verificationStatus === "pending" ? (
+          <div className="flex items-start gap-3 rounded-xl border border-[#e8d4a8] bg-[#fff8ef] px-3 py-3">
+            <Clock3 className="mt-0.5 h-4 w-4 shrink-0 text-[#8a6a12]" />
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-semibold text-foreground">Verification under review</p>
+              <p className="mt-0.5 text-sm text-muted-foreground">
+                You&apos;ll see an update here once staff finish the review.
+              </p>
+            </div>
+          </div>
+        ) : profile?.verificationStatus === "verified" ? (
+          <div className="flex items-start gap-3 rounded-xl border border-border bg-muted/20 px-3 py-3">
+            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-semibold text-foreground">Profile verified</p>
+              <p className="mt-0.5 text-sm text-muted-foreground">Your photos and ID passed review.</p>
+            </div>
+          </div>
+        ) : (
+          <div className="flex items-start gap-3 rounded-xl border border-border bg-muted/20 px-3 py-3">
+            <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-semibold text-foreground">Not verified yet</p>
+              <p className="mt-0.5 text-sm text-muted-foreground">Verify your identity to appear higher in search.</p>
+              <Link href="/profile/verify" className="mt-2 inline-block">
+                <Button size="sm" className="h-8 rounded-md">Get verified</Button>
+              </Link>
+            </div>
+          </div>
+        )}
+      </section>
 
       {/* Profile visibility */}
       <section className="space-y-4 rounded-2xl border border-border bg-card p-5 shadow-sm">

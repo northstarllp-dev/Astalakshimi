@@ -14,6 +14,7 @@ import { emptySignupData, VERIFICATION_SLA_HOURS, formatSiblings, getPrimaryPhot
 import { CompletenessRing } from "@/components/profile/completeness-ring"
 import { getProfileCompletenessStats, getRequiredFieldEditHash } from "@/lib/portal-access"
 import {
+  AlertCircle,
   CheckCircle2,
   ChevronRight,
   IdCard,
@@ -244,19 +245,45 @@ export default function MyProfilePage() {
               {openChecks.length > 0 ? (
                 <ul className="mt-2 flex flex-col gap-2">
                   {openChecks.map((item) => {
-                    const Icon = item.icon
+                    const isRejected = item.rejected
+                    const isPending = item.pending
+                    const Icon = isRejected ? AlertCircle : item.icon
+                    const rowClass = isRejected
+                      ? "border-destructive/40 bg-destructive/5"
+                      : isPending
+                        ? "border-[#e8d4a8] bg-[#fff8ef]"
+                        : "border-border bg-card"
+                    const iconClass = isRejected
+                      ? "text-destructive"
+                      : isPending
+                        ? "text-[#8a6a12]"
+                        : "text-primary"
                     return (
                       <li key={item.id}>
                         <Link
                           href={item.href}
-                          className="flex min-h-11 items-center gap-3 rounded-xl border border-border bg-card px-3 py-2.5 transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                          className={`flex min-h-11 items-center gap-3 rounded-xl border px-3 py-2.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${rowClass} ${isRejected || isPending ? "" : "hover:bg-muted/50"}`}
                         >
-                          <Icon className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+                          <Icon className={`h-4 w-4 shrink-0 ${iconClass}`} aria-hidden="true" />
                           <span className="min-w-0 flex-1">
-                            <span className="block text-sm font-semibold text-foreground">{item.label}</span>
-                            <span className="block text-sm text-muted-foreground">{item.status}</span>
+                            <span className="flex flex-wrap items-center gap-1.5">
+                              <span className="text-sm font-semibold text-foreground">{item.label}</span>
+                              {isRejected ? (
+                                <span className="rounded-full bg-destructive px-1.5 py-0.5 text-[10px] font-semibold leading-none text-white">
+                                  Rejected
+                                </span>
+                              ) : null}
+                              {isPending ? (
+                                <span className="rounded-full border border-[#e8d4a8] bg-[#fff8ef] px-1.5 py-0.5 text-[10px] font-semibold leading-none text-[#8a6a12]">
+                                  Under review
+                                </span>
+                              ) : null}
+                            </span>
+                            <span className={`block text-sm ${isRejected ? "text-destructive" : "text-muted-foreground"}`}>
+                              {item.status}
+                            </span>
                           </span>
-                          <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                          <ChevronRight className={`h-4 w-4 shrink-0 ${isRejected ? "text-destructive" : "text-muted-foreground"}`} aria-hidden="true" />
                         </Link>
                       </li>
                     )
