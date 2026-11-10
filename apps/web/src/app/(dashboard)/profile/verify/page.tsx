@@ -15,15 +15,16 @@ export default function ProfileVerifyPage() {
   const resubmit = useResubmitVerificationMutation()
   const [draft, setDraft] = React.useState<SignupData | null>(null)
 
+  const didInitRef = React.useRef(false)
   React.useEffect(() => {
-    if (profile) {
-      const rejected = profile.verificationStatus === "rejected"
-      setDraft({
-        ...profile,
-        // Clear rejected docs so the member must re-upload fresh selfie/ID.
-        ...(rejected ? { selfieS3Key: "", selfiePhoto: "", govtIdS3Key: "", govtIdPhoto: "" } : {}),
-      })
-    }
+    if (didInitRef.current || !profile) return
+    didInitRef.current = true
+    const rejected = profile.verificationStatus === "rejected"
+    setDraft({
+      ...profile,
+      // Clear rejected docs so the member must re-upload fresh selfie/ID.
+      ...(rejected ? { selfieS3Key: "", selfiePhoto: "", govtIdS3Key: "", govtIdPhoto: "" } : {}),
+    })
   }, [profile])
 
   if (isPending || !draft) {
@@ -113,10 +114,16 @@ export default function ProfileVerifyPage() {
         data={draft}
         updateData={(fields) => setDraft((prev) => (prev ? { ...prev, ...fields } : prev))}
         isSubmitting={resubmit.isPending}
+        submitLabel="Resubmit for verification"
+        submittingLabel="Resubmitting…"
+        externalError={resubmit.error instanceof Error ? resubmit.error.message : undefined}
         onSubmit={() => {
-          void resubmit.mutateAsync(draft).then(() => {
-            router.push("/home")
-          })
+          resubmit.mutateAsync(draft).then(
+            () => router.push("/home"),
+            () => {
+              /* failure is surfaced through resubmit.error */
+            },
+          )
         }}
       />
     </main>

@@ -87,12 +87,18 @@ export function Step6Verify({
   onSubmit,
   onNext,
   isSubmitting = false,
+  submitLabel = "Create profile",
+  submittingLabel = "Submitting profile…",
+  externalError,
 }: {
   data: SignupData
   updateData: (fields: Partial<SignupData>) => void
   onSubmit?: () => void
   onNext?: () => void
   isSubmitting?: boolean
+  submitLabel?: string
+  submittingLabel?: string
+  externalError?: string
 }) {
   const [error, setError] = React.useState("")
   const [cameraError, setCameraError] = React.useState("")
@@ -669,44 +675,43 @@ export function Step6Verify({
           <h2 className="text-sm font-semibold">Horoscope / Kundli</h2>
           <p className="text-xs text-muted-foreground">Optional, but recommended. Upload a PDF or JPG (max {MAX_HOROSCOPE_MB} MB).</p>
         </div>
-        <button
-          type="button"
-          disabled={busy === "horoscope"}
-          className="flex w-full items-center gap-3 rounded-2xl border border-dashed border-border bg-card p-4 text-left hover:border-primary/50 transition-colors"
-          onClick={() => horoscopeInputRef.current?.click()}
-        >
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary/10 text-primary">
-            {busy === "horoscope" ? <Loader2 className="h-5 w-5 animate-spin" /> : <FileText className="h-5 w-5" />}
-          </div>
-          <div className="min-w-0 flex-1">
-            {data.horoscopeName ? (
-              <>
-                <p className="truncate text-sm font-semibold">{data.horoscopeName}</p>
-                <p className="text-xs text-muted-foreground">
-                  {(data.horoscopeSize / 1024 / 1024).toFixed(1)} MB · Uploaded to secure storage
-                </p>
-              </>
-            ) : (
-              <>
-                <p className="text-sm font-semibold">Upload horoscope PDF or JPG</p>
-                <p className="text-xs text-muted-foreground">Accepted by many families during matching</p>
-              </>
-            )}
-          </div>
+        <div className="flex w-full items-center gap-3 rounded-2xl border border-dashed border-border bg-card p-4">
+          <button
+            type="button"
+            disabled={busy === "horoscope"}
+            className="flex min-w-0 flex-1 items-center gap-3 text-left transition-colors hover:text-primary disabled:opacity-50"
+            onClick={() => horoscopeInputRef.current?.click()}
+          >
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+              {busy === "horoscope" ? <Loader2 className="h-5 w-5 animate-spin" /> : <FileText className="h-5 w-5" />}
+            </div>
+            <div className="min-w-0 flex-1">
+              {data.horoscopeName ? (
+                <>
+                  <p className="truncate text-sm font-semibold">{data.horoscopeName}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {data.horoscopeSize > 0 ? `${(data.horoscopeSize / 1024 / 1024).toFixed(1)} MB · ` : ""}
+                    Uploaded to secure storage
+                  </p>
+                </>
+              ) : (
+                <>
+                  <p className="text-sm font-semibold">Upload horoscope PDF or JPG</p>
+                  <p className="text-xs text-muted-foreground">Accepted by many families during matching</p>
+                </>
+              )}
+            </div>
+          </button>
           {data.horoscopeName && (
-            <span
-              role="button"
-              tabIndex={0}
-              className="text-xs font-semibold text-muted-foreground hover:text-destructive"
-              onClick={(e) => {
-                e.stopPropagation()
-                updateData({ horoscopeName: "", horoscopeSize: 0, horoscopeS3Key: "" })
-              }}
+            <button
+              type="button"
+              className="shrink-0 text-xs font-semibold text-muted-foreground hover:text-destructive"
+              onClick={() => updateData({ horoscopeName: "", horoscopeSize: 0, horoscopeS3Key: "" })}
             >
               Remove
-            </span>
+            </button>
           )}
-        </button>
+        </div>
         <input
           ref={horoscopeInputRef}
           type="file"
@@ -719,18 +724,18 @@ export function Step6Verify({
         />
       </section>
 
-      {error && (
-        <p className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>
+      {(error || externalError) && (
+        <p className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{error || externalError}</p>
       )}
 
       <div className="mt-auto sticky bottom-0 z-40 -mx-4 border-t border-border bg-background/95 p-4 pt-6 backdrop-blur md:static md:-mx-0 md:border-0 md:bg-transparent md:p-0 md:pt-0 safe-bottom">
         <Button className="w-full" size="lg" disabled={!canSubmit} onClick={onSubmit || onNext}>
           {isSubmitting ? (
             <>
-              <Loader2 className="mr-2 h-5 w-5 animate-spin" /> Submitting profile…
+              <Loader2 className="mr-2 h-5 w-5 animate-spin" /> {submittingLabel}
             </>
           ) : (
-            "Create profile"
+            submitLabel
           )}
         </Button>
         <p className="mt-2 flex items-center justify-center gap-1.5 text-center text-[11px] text-muted-foreground">
