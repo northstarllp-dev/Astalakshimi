@@ -54,6 +54,11 @@ export default async function middleware(req: NextRequest) {
 }
 
 export const config = {
+  // Run on Node instead of the edge runtime: the webpack dev bundle uses
+  // eval-based source maps, which the edge runtime rejects ("Code generation
+  // from strings disallowed"). This middleware only reads cookies and
+  // redirects, so the Node runtime is sufficient.
+  runtime: "nodejs",
   matcher: [
     "/((?!api|_next/static|_next/image|favicon.ico|icon.png|manifest.webmanifest|images/|.*\\.(?:png|jpg|jpeg|gif|webp|svg|ico|woff2?)$).*)",
   ],

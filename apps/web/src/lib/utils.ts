@@ -8,7 +8,7 @@ export function cn(...inputs: ClassValue[]) {
 
 const S3_PUBLIC_BASE =
   process.env.NEXT_PUBLIC_S3_MEDIA_BASE_URL ||
-  `https://${process.env.NEXT_PUBLIC_S3_MEDIA_BUCKET || "ashtalakshmi-media"}.s3.${process.env.NEXT_PUBLIC_AWS_REGION || "ap-south-1"}.amazonaws.com`;
+  `https://${process.env.NEXT_PUBLIC_S3_MEDIA_BUCKET || "ashtalakshmi-media-093443850493"}.s3.${process.env.NEXT_PUBLIC_AWS_REGION || "ap-south-1"}.amazonaws.com`;
 
 const CLOUDFRONT_BASE = process.env.NEXT_PUBLIC_CLOUDFRONT_URL || "";
 
