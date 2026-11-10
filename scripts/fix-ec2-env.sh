@@ -15,9 +15,9 @@ update_kv() {
 update_kv NODE_ENV production
 update_kv JWT_EXPIRES_IN 1h
 update_kv REFRESH_TOKEN_EXPIRES_IN 7d
-update_kv AWS_S3_MEDIA_BUCKET ashtalakshimi-media
-update_kv AWS_S3_VAULT_BUCKET ashtalakshimi-verification
-update_kv CORS_ORIGIN "https://astalakshimi-web.vercel.app,http://localhost:3000"
+update_kv AWS_S3_MEDIA_BUCKET ashtalakshmi-media-093443850493
+update_kv AWS_S3_VAULT_BUCKET ashtalakshmi-verification-093443850493
+update_kv CORS_ORIGIN "https://www.salmamatrimony.in,https://salmamatrimony.in,http://localhost:3000"
 
 # Remove stale keys from the old mock-OTP setup (no longer read by the API)
 sed -i '/^MOCK_OTP_ENABLED=/d; /^DEFAULT_MOCK_OTP=/d' "$ENV"

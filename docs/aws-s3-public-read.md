@@ -74,8 +74,8 @@ The policy JSON is checked in at `infrastructure/s3-media-public-read-policy.jso
 ## 3. Configure CORS
 
 Already done on this bucket — CORS is configured with `GET`, `PUT`, `POST`,
-`HEAD` allowed for `http://localhost:3000`, `https://astalakshmi-web.vercel.app`,
-and `https://astalakshmi-web-northstar-stayflo.vercel.app`.
+`HEAD` allowed for `http://localhost:3000`, `https://www.salmamatrimony.in`,
+and `https://salmamatrimony.in`.
 
 If you deploy a new web origin, add it to `AllowedOrigins`:
 
@@ -86,8 +86,8 @@ If you deploy a new web origin, add it to `AllowedOrigins`:
     "AllowedMethods": ["GET", "PUT", "POST", "HEAD"],
     "AllowedOrigins": [
       "http://localhost:3000",
-      "https://astalakshmi-web.vercel.app",
-      "https://astalakshmi-web-northstar-stayflo.vercel.app"
+      "https://www.salmamatrimony.in",
+      "https://salmamatrimony.in"
     ],
     "ExposeHeaders": ["ETag"],
     "MaxAgeSeconds": 3000

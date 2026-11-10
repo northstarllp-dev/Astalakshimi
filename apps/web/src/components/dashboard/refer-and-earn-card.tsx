@@ -18,10 +18,10 @@ export function getReferralCode(name?: string, phone?: string): string {
 
 export function getReferralLink(code: string): string {
   if (typeof window === "undefined") {
-    return `https://astalakshimi-web.vercel.app/register?ref=${code}`
+    return `https://www.salmamatrimony.in/register?ref=${code}`
   }
   const origin = window.location.origin.includes("localhost")
-    ? "https://astalakshimi-web.vercel.app"
+    ? "https://www.salmamatrimony.in"
     : window.location.origin
   return `${origin}/register?ref=${code}`
 }

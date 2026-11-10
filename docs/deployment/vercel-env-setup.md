@@ -11,32 +11,27 @@ Each entry has: key, value (or where you get it), environments, and why it matte
 
 | Key                          | Value                                                      | Why |
 | ---------------------------- | ---------------------------------------------------------- | --- |
-| `NEXT_PUBLIC_API_URL`       | `http://43.204.228.63/api`                                 | What the browser/BFF calls. Never `localhost`. |
+| `NEXT_PUBLIC_API_URL`       | `https://api.salmamatrimony.in/api`                        | What the browser/BFF calls. Never `localhost`. |
 | `NEXT_PUBLIC_AWS_REGION`     | `ap-south-1`                                               | Builds S3 URLs for media. |
-| `NEXT_PUBLIC_S3_MEDIA_BUCKET`| `ashtalakshmi-media`                                       | Public bucket — covers `getMediaUrl()` fallbacks. |
+| `NEXT_PUBLIC_S3_MEDIA_BUCKET`| `ashtalakshmi-media-093443850493`                          | Public bucket — covers `getMediaUrl()` fallbacks. |
 | `NEXT_PUBLIC_CLOUDFRONT_URL` | *(empty, or your CDN once verified)*                        | When set, all images go via CDN. |
 
 Set these in **Production**, **Preview**, and **Development**.
 
 ---
 
-## Production only — real OTP / payment / media
+## These belong on EC2, not Vercel
 
-Rotate the keys (every dev/chat-exposed one is now public). Save the new values only here,
-not in chat history.
+The Next.js app only reads the `NEXT_PUBLIC_*` variables above. These are consumed by
+the NestJS API and must be set in the EC2 `/home/ubuntu/Astalakshimi/.env`
+(see `docs/deployment/ec2-env-setup.md`):
 
-| Key                          | Where to get it                                                                 | Notes |
-| ---------------------------- | -------------------------------------------------------------------------------- | ----- |
-| `JWT_SECRET`                 | `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"`       | Min 32 chars. Don't set in Preview/Dev (use a separate value). |
-| `SMS_PROVIDER`               | `apitxt`                                                                          | **Required** in prod; the API refuses to start otherwise. |
-| `APITXT_AUTH_KEY`            | <https://dashboard.apitxt.com> → API Keys → Create                                | Rotate the previously-pasted key. |
-| `APITXT_CHANNEL`             | `sms`                                                                             | |
-| `APITXT_COUNTRY`             | `91`                                                                              | |
-| `APITXT_TEMPLATE_ID`         | (your verified DLT template id — leave blank for default config)                  | Optional. |
-| PhonePe keys | API `.env` on EC2, not Vercel | Checkout redirects to the URL the API returns. The browser has no PhonePe environment variable. |
-| `AWS_REGION`                 | `ap-south-1`                                                                      | **Server-only** (no `NEXT_PUBLIC_`). Used by S3 presign. |
-| `AWS_ACCESS_KEY_ID`          | IAM → Users → Security credentials → rotate                                         | Rotated — paste the new one. |
-| `AWS_SECRET_ACCESS_KEY`      | Same as above                                                                     | Rotated. |
+- `JWT_SECRET` (32+ chars, no dev fallback)
+- `SMS_PROVIDER` + `APITXT_AUTH_KEY`
+- `AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`
+- every `PHONEPE_*` value (client id/secret/version/environment + webhook credentials)
+
+Adding them to Vercel has no effect and risks leaking server secrets into the frontend project.
 
 ---
 
@@ -77,15 +72,15 @@ Don't override these on Vercel — the platform controls them:
 ```text
 1. Rotate AWS keys in IAM.
 2. Rotate the PhonePe client secret in the merchant dashboard (API `.env` on EC2, not Vercel). Keep sandbox credentials until UAT sign-off.
-3. Rotate JWT_SECRET (generate new, paste to env).
-4. Paste all rotated secrets into Vercel Production.
-5. Redeploy.
-6. Smoke test from the Vercel URL:
-      curl -X POST https://astalakshimi-web.vercel.app/api/proxy/auth/send-otp \
+3. Rotate `JWT_SECRET` on EC2 (generate new, update `/home/ubuntu/Astalakshimi/.env`).
+4. Paste the rotated server secrets into the EC2 `.env`.
+5. Redeploy the web app (`NEXT_PUBLIC_*` changes need a rebuild).
+6. Smoke test from the public site:
+      curl -X POST https://www.salmamatrimony.in/api/proxy/auth/send-otp \
            -H "Content-Type: application/json" \
            -d '{"phone":"9999999999","consentAccepted":true}'
    Expect: 201 with a real OTP SMS landing on the test phone within a few seconds.
-7. Then move to EC2 .env updates (see `docs/deployment/ec2-env-setup.md`).
+7. Verify the API health endpoint: `curl -s https://api.salmamatrimony.in/api/health`.
 ```
 
 Doing Vercel first means even if your EC2 breaks during the rollout, the
