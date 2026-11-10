@@ -37,7 +37,7 @@ export function SiteHeader({ variant = "marketing" }: { variant?: "marketing" | 
             <Link href="/register?fresh=1" className="hover:text-primary transition-colors">
               Browse profiles
             </Link>
-            <Link href="#how" className="hover:text-primary transition-colors">
+            <Link href="/#how" className="hover:text-primary transition-colors">
               How it works
             </Link>
           </nav>
@@ -78,7 +78,7 @@ export function SiteHeader({ variant = "marketing" }: { variant?: "marketing" | 
           <Link href="/register?fresh=1" className="rounded-xl px-4 py-3 hover:bg-muted hover:text-primary transition-colors">
             Browse profiles
           </Link>
-          <Link href="#how" className="rounded-xl px-4 py-3 hover:bg-muted hover:text-primary transition-colors">
+          <Link href="/#how" className="rounded-xl px-4 py-3 hover:bg-muted hover:text-primary transition-colors">
             How it works
           </Link>
           <Link href="/login" className="rounded-xl px-4 py-3 hover:bg-muted hover:text-primary transition-colors">

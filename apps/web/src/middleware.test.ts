@@ -52,6 +52,20 @@ describe("middleware", () => {
     }
   })
 
+  it("allows logged-out users on the pages linked from the landing footer", async () => {
+    for (const p of ["/terms", "/privacy", "/refund", "/support"]) {
+      const res = await middleware(makeReq(p))
+      expect(res).toEqual({ type: "next" })
+    }
+  })
+
+  it("allows mid-onboarding users to open the pages linked from signup", async () => {
+    for (const p of ["/terms", "/privacy", "/refund", "/support"]) {
+      const res = await middleware(makeReq(p, { "astalakshimi.auth_token": "tok" }))
+      expect(res).toEqual({ type: "next" })
+    }
+  })
+
   it("preserves callbackUrl on redirect", async () => {
     const res: any = await middleware(makeReq("/search", {}, "?q=test"))
     expect(res.url).toContain("callbackUrl=")

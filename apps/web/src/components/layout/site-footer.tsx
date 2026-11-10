@@ -15,7 +15,7 @@ const columns = [
   {
     title: "Need help?",
     links: [
-      { href: "#help", label: "Member support" },
+      { href: "/support", label: "Member support" },
       { href: "/login", label: "Login help" },
       { href: "/register", label: "Create profile" },
     ],
@@ -23,8 +23,8 @@ const columns = [
   {
     title: "Company",
     links: [
-      { href: "#how", label: "How it works" },
-      { href: "#trust", label: "Safety & privacy" },
+      { href: "/#how", label: "How it works" },
+      { href: "/#trust", label: "Safety & privacy" },
       { href: "/terms", label: "Terms of Use" },
       { href: "/privacy", label: "Privacy Policy" },
       { href: "/refund", label: "Refunds" },
@@ -34,7 +34,7 @@ const columns = [
 
 export function SiteFooter() {
   return (
-    <footer id="help" className="border-t border-secondary/25 bg-temple text-white">
+    <footer className="border-t border-secondary/25 bg-temple text-white">
       <div className="gold-rule opacity-70" />
       <div className="mx-auto grid max-w-6xl gap-10 px-4 py-12 sm:grid-cols-2 lg:grid-cols-4">
         <div className="space-y-4">

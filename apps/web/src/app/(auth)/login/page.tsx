@@ -409,6 +409,20 @@ function LoginPageInner() {
             <ShieldCheck className="h-3.5 w-3.5 text-gold" />
             Photos stay private until verified · OTP only, no password
           </p>
+
+          <nav aria-label="Legal" className="mt-6 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+            <Link href="/terms" className="hover:text-foreground hover:underline underline-offset-4">
+              Terms of Use
+            </Link>
+            <span aria-hidden>·</span>
+            <Link href="/privacy" className="hover:text-foreground hover:underline underline-offset-4">
+              Privacy Policy
+            </Link>
+            <span aria-hidden>·</span>
+            <Link href="/refund" className="hover:text-foreground hover:underline underline-offset-4">
+              Refunds
+            </Link>
+          </nav>
         </main>
       </div>
     </div>

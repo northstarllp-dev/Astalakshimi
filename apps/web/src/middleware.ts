@@ -3,8 +3,11 @@ import { NextResponse, type NextRequest } from "next/server"
 const AUTH_COOKIE = "astalakshimi.auth_token"
 const HAS_PROFILE_COOKIE = "astalakshimi.has_profile"
 
+/** Pages linked from the site footer/signup must stay reachable in every auth state. */
+const PUBLIC_PATHS = new Set(["/terms", "/privacy", "/refund", "/support"])
+
 /** Routes allowed while authenticated but before a profile exists. */
-const ONBOARDING_ALLOWLIST = new Set(["/register"])
+const ONBOARDING_ALLOWLIST = new Set(["/register", ...PUBLIC_PATHS])
 
 export default async function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl
@@ -41,7 +44,7 @@ export default async function middleware(req: NextRequest) {
   }
 
   // Logged out — public entry points only; everything else → login.
-  if (pathname === "/login" || pathname === "/" || pathname === "/register") {
+  if (pathname === "/login" || pathname === "/" || pathname === "/register" || PUBLIC_PATHS.has(pathname)) {
     return NextResponse.next()
   }
 
