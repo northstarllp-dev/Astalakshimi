@@ -1,7 +1,7 @@
 # EC2 environment setup — `ashtalakshimi-api`
 
-The NestJS API runs on EC2 at `http://43.204.228.63`. Its env lives at
-`/home/ubuntu/Astalakshimi/.env`. This file lists every required variable and
+The NestJS API runs on EC2 behind `https://api.salmamatrimony.in`. Its env lives
+at `/home/ubuntu/Astalakshimi/.env`. This file lists every required variable and
 the exact shell commands to update them.
 
 ---
@@ -16,7 +16,7 @@ bash scripts/check-ec2-env.sh
 bash scripts/fix-ec2-env.sh
 
 # SSH into the EC2 box (alternatively use AWS SSM Session Manager; aws:startShellCommand)
-ssh ubuntu@43.204.228.63
+ssh ubuntu@<EC2_HOST>
 sudo -i   # or `cd /home/ubuntu/Astalakshimi` as the app user
 ```
 
@@ -55,7 +55,8 @@ and fails closed if delivery is not configured.
 | Var           | Value (rotate in IAM-equivalent / RDS console)             |
 | ------------- | ----------------------------------------------------------- |
 | `DATABASE_URL`| `postgresql://postgres:<password>@ashtalakshmi-db.../ashtalakshmi?sslmode=require` |
-| `DB_POOL_MAX` | `20` (default `10` is too small for chat load)              |
+| `DATABASE_POOL_MAX` | `20` (default `10` is too small for chat load)        |
+| `DATABASE_STATEMENT_TIMEOUT_MS` | `15000`                                    |
 
 ### Storage (S3)
 
@@ -64,8 +65,8 @@ and fails closed if delivery is not configured.
 | `AWS_REGION`              | `ap-south-1`                                 |
 | `AWS_ACCESS_KEY_ID`       | *(IAM — rotate)*                             |
 | `AWS_SECRET_ACCESS_KEY`   | *(IAM — rotate)*                             |
-| `AWS_S3_MEDIA_BUCKET`     | `ashtalakshmi-media`                         |
-| `AWS_S3_VAULT_BUCKET`     | `ashtalakshmi-verification`                  |
+| `AWS_S3_MEDIA_BUCKET`     | `ashtalakshmi-media-093443850493`            |
+| `AWS_S3_VAULT_BUCKET`     | `ashtalakshmi-verification-093443850493`     |
 | `CLOUDFRONT_URL`          | *(empty or your CDN)*                        |
 
 ### Payments (PhonePe)
@@ -81,7 +82,7 @@ and fails closed if delivery is not configured.
 | `FRONTEND_URL` | Public web origin | Sent as PhonePe `redirectUrl`. |
 | `API_PUBLIC_URL` | Public API origin including `/api` | UAT webhook is `POST {API_PUBLIC_URL}/payments/webhook/phonepe`. |
 
-See `docs/payments/cashfree-runbook.md` for the sandbox and UAT checklist. The shared API stays on sandbox credentials while preview and production hosts use it.
+The shared API stays on PhonePe sandbox credentials (`PHONEPE_ENVIRONMENT=sandbox`) while preview and production hosts use it. Switch to `production` only after UAT sign-off.
 
 ### App
 
@@ -90,14 +91,14 @@ See `docs/payments/cashfree-runbook.md` for the sandbox and UAT checklist. The s
 | `NODE_ENV`   | `production`               |
 | `PORT`       | `4000`                     |
 | `API_PREFIX` | `api`                      |
-| `CORS_ORIGIN`| `https://astalakshimi-web.vercel.app` (comma-list if multiple) |
+| `CORS_ORIGIN`| `https://www.salmamatrimony.in,https://salmamatrimony.in` (comma-list if multiple) |
 
 ---
 
 ## Editing `.env` on the server (after rotation)
 
 ```bash
-ssh ubuntu@43.204.228.63
+ssh ubuntu@<EC2_HOST>
 cd /home/ubuntu/Astalakshimi
 nano .env          # or vi .env
 
@@ -115,13 +116,15 @@ Update `pm2 status` and `pm2 logs api` if needed.
 
 The API **refuses to boot** in production if any of these is missing/weak:
 
-1. `JWT_SECRET` < 32 chars or starts with `astalakshimi-`
+1. `JWT_SECRET` missing, < 32 chars, or starts with `astalakshimi-` → AuthConfig throws
 2. `SMS_PROVIDER` unset (use `apitxt` with `APITXT_AUTH_KEY`)
-3. `SMS_PROVIDER=apitxt` and `APITXT_AUTH_KEY` is missing  → SmsService throws on first OTP
-4. `CASHFREE_CLIENT_ID`/`CASHFREE_CLIENT_SECRET` missing  → PaymentsConfig throws
+3. `SMS_PROVIDER=apitxt` and `APITXT_AUTH_KEY` is missing → SmsService throws on first OTP
+4. `PHONEPE_CLIENT_ID`, `PHONEPE_CLIENT_SECRET`, or `PHONEPE_CLIENT_VERSION` missing / non-numeric → PaymentsConfig throws
+5. Any of `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_S3_MEDIA_BUCKET`, `AWS_S3_VAULT_BUCKET` missing → StorageConfig throws
 
-In **development** JWT falls back to a dev secret, but SMS still fails closed —
-set `SMS_PROVIDER=apitxt` + `APITXT_AUTH_KEY` in `.env` or send-otp returns 500.
+There is **no development fallback** for `JWT_SECRET` — these checks apply in every
+environment. SMS also fails closed: set `SMS_PROVIDER=apitxt` + `APITXT_AUTH_KEY`
+or send-otp returns 500.
 
 ---
 
