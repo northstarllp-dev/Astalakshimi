@@ -1,0 +1,528 @@
+Node.js SDK Installation
+The PhonePe PG Backend SDK for Node.js(v2.0.5) is designed to simplify the process of integrating PhonePe’s payment solutions into your backend systems. It provides a structured, pre-built interface for securely interacting with PhonePe’s payment infrastructure.
+
+This SDK helps you build a reliable and PCI-compliant payment flow with minimal effort. Ideal for server-side environments, it ensures robust communication between your application backend and the PhonePe Payment Gateway.
+
+Minimum Supported Version
+Node.js: v14 or higher
+Install the SDK using npm
+Use the following command to install the SDK in your Node.js project:
+
+Installation Command
+
+npm i @phonepe-pg/pg-sdk-node
+What’s Next?
+Now that you’ve added the Node.js SDK to your project, the next step is to initialize the required classes.
+
+Head over to the Class Initialization section to learn how to set it up properly.
+
+Node.js Class Initialization
+StandardCheckoutClient class will be used to communicate with the PhonePe APIs. You can initiate the instance of this class only once.
+Use required credentials while initializing the object.
+
+Parameter Name	Data Type	Mandatory
+(Yes/No)	Description
+client_id	Integer	Yes	Your unique client ID for secure communication with PhonePe.
+client_version	String	Yes	Client version for secure communication with PhonePe.
+client_secret	String	Yes	Secret key provided by PhonePe Payment Gateway, which must be securely stored.
+env	Enum	Yes	Environment for the client:
+• PRODUCTION
+• SANDBOX
+Sample code
+
+import { StandardCheckoutClient, Env } from 'pg-sdk-node';
+ 
+const clientId = "<clientId>";
+const clientSecret = "<clientSecret>";
+const clientVersion = <clientVersion>;  //insert your client version here
+const env = Env.SANDBOX;      //change to Env.PRODUCTION when you go live
+ 
+const client = StandardCheckoutClient.getInstance(clientId, clientSecret, clientVersion, env);
+What’s Next?
+Now that you’ve learned how to initialize the StandardCheckoutClient with your credentials to connect securely with PhonePe APIs. Next, you’ll create a payment request to start the transaction and generate the payment link for users.
+
+Head over to Initiate Payment to learn how to start the transaction
+
+Initiate Payment with Node.js SDK
+The Initiate Payment step allows you to start a payment transaction by creating a payment request with essential details like order ID, amount, and redirect URL. This request prepares the transaction on PhonePe’s platform and generates a redirect URL where users complete their payment securely.
+
+Request
+Use StandardCheckoutPayRequest.build_request() to create the payment request. Below are the key attributes you can set:
+
+Parameter Name	Data Type	Mandatory
+(Yes/No)	Description	Constraints
+merchantOrderId	String	Yes	Unique order ID assigned by you	Max length: 63 characters, no special characters except “_” and “-”
+amount	Long	Yes	Order amount in paisa	Minimum value: 100 (in paisa)
+metaInfo	Object	No	Meta information is defined by you to store additional information. The same data will be returned in status and callback response.	• For udf1 to udf10, there is no constraint and Maximum length for Udf1-10 = 256 characters
+• For udf11 to udf15, alphanumeric + _, -, @, ., + only are allowed and Maximum length for Udf11-15 = 50 characters
+• It is mandatory to keep the parameter names udf1, udf2, etc., exactly as they are in the metainfo block. Renaming these key values will result in a production error.
+redirectUrl	String	No	URL to which the user will be redirected after the payment (success or failure)	
+expireAfter	Long	No	Set a orders expiry time in seconds.	
+message	String	No	Payment message shown in APP for collect requests.	
+Sample Request
+
+import { StandardCheckoutClient, Env, MetaInfo, StandardCheckoutPayRequest, PrefillUserLoginDetails } from '@phonepe-pg/pg-sdk-node';
+import { randomUUID } from 'crypto';
+ 
+const clientId = "<clientId>";
+const clientSecret = "<clientSecret>";
+const clientVersion = <clientVersion>;    //insert your client version here
+const env = Env.SANDBOX;        //change to Env.PRODUCTION when you go live
+ 
+const client = StandardCheckoutClient.getInstance(clientId, clientSecret, clientVersion, env);
+ 
+const merchantOrderId = randomUUID();
+const amount = 100; // Amount in paise (100 = ₹1.00)
+const prefillUserLoginDetails = PrefillUserLoginDetails.builder()
+    .phoneNumber("<PhonepeNumber>")
+const metaInfo = MetaInfo.builder()
+    .udf1("udf1")
+    .udf2("udf2")
+    .udf3("udf3")
+    .build();
+
+const request = StandardCheckoutPayRequest.builder()
+    .merchantOrderId(merchantOrderId)
+    .amount(amount)
+    .prefillUserLoginDetails(prefillUserLoginDetails)
+    .metaInfo(metaInfo)
+    .redirectUrl("https://www.merchant.com/redirect")
+    .expireAfter(3600)
+    .message("Message that will be shown for UPI collect transaction")
+    .build();
+ 
+client.pay(request).then((response)=> {
+    const checkoutPageUrl = response.redirectUrl;
+})
+Response
+Sample Response
+
+StandardCheckoutPayResponse {
+  orderId: 'OMO2607261538483576260188',
+  state: 'PENDING',
+  expireAt: 1785233328358,  redirectUrl:'https://mercury-uat.phonepe.com/transact/uat_v3?token=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJleHBpcmVzT24iOjE3ODUwODM5MjgzNTcsIm1lcmNoYW50SWQiOiJTVUpVQVQiLCJtZXJjaGFudE9yZGVySWQiOiIyZTQ5ZmYxZS02YzFmLTQ3ZjYtYmE2YS0yMGIzMTU2ODU5MjIifQ.SWNwyMbH3hAvntzanxMgDzUzx2cp3bVvkbuF1LhkSV0&routingKey=W'
+}
+The function returns a StandardCheckoutPayResponse object with the following properties:
+
+Attribute	Data Type	Description
+state	String	State of the order created, expected value is PENDING.
+redirect_url	String	URL for the PhonePe Payment Gateway Standard Checkout page. This is the URL to which the user should be redirected for payment.
+order_id	String	A unique internal order ID generated by PhonePe PG.
+expire_at	String	Order expiry timestamp in epoch.
+What’s Next?
+After using the pay method to initiate a payment via the PhonePe PG, you can create a payment request and start the payment process. The next step is to create the order SDK.
+
+Proceed to the next section to learn how to Create Order SDK .
+
+Create Order with Node.js SDK
+Create SDK Order is to generate an order token when your backend is in Node.js and you’re integrating with any mobile app. This lets your frontend app get the Order token it needs to start the payment requests.
+
+Request
+You can use CreateSdkOrderRequest.StandardCheckoutBuilder() to create the request. You can pass the following attributes.
+
+Parameter Name	Data Type	Mandatory
+(Yes/No)	Description	Constraints
+merchantOrderId	String	Yes	Unique order ID assigned by you.	Max Length = 63 characters
+amount	Long	Yes	Order amount in paisa.	Minimum value: 100 (in paisa)
+disablePaymentRetry	Boolean	No	Setting this field to true will disable retries on standard checkout payment page.	
+redirectUrl	String	Yes	URL to which the user will be redirected after the payment (success or failure).	
+Sample Request
+
+import { StandardCheckoutClient, Env, MetaInfo, StandardCheckoutPayRequest, CreateSdkOrderRequest } from '@phonepe-pg/pg-sdk-node';
+import { randomUUID } from 'crypto';
+ 
+const clientId = "<clientId>";
+const clientSecret = "<clientSecret>";
+const clientVersion = <clientVersion>;  //insert your client version here
+const env = Env.SANDBOX;      //change to Env.PRODUCTION when you go live
+ 
+const client = StandardCheckoutClient.getInstance(clientId, clientSecret, clientVersion, env);
+ 
+const merchantOrderId = randomUUID();
+const amount = 1000;
+const redirectUrl = "https://redirectUrl.com";
+ 
+const request = CreateSdkOrderRequest.StandardCheckoutBuilder()
+        .merchantOrderId(merchantOrderId)
+        .amount(amount)
+        .disablePaymentRetry(true)         
+        .redirectUrl(redirectUrl)
+        .build();
+ 
+client.createSdkOrder(request).then((response) => {
+    const token = response.token
+})
+Response
+
+CreateSdkOrderResponse {
+  orderId: 'OMO2607261551262796260525',
+  state: 'PENDING',
+  expireAt: 1785234086280,
+  token:'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJleHBpcmVzT24iOjE3ODUwODQ2ODYyNzksIm1lcmNoYW50SWQiOiJTVUpVQVQiLCJtZXJjaGFudE9yZGVySWQiOiIyYTEyOTU1Mi1kZDM0LTQ1MDQtOWU1MC1mNTI0ZGIxM2JiMTUifQ.X8uOSB2ERyUToDj5vCx09WKoTDFJVAetv3VI2oJ38Hs'
+}
+The function returns a CreateOrderResponse object with the following properties:
+
+Property	Data Type	Description
+orderId	String	Order ID generated by PhonePe PG.
+state	String	State of an Order. Initially it will be PENDING.
+expireAt	Long	Expiry time in epoch.
+token	String	Token used by the merchant UI to initiate order.
+What’s Next?
+Now that you have understood how to generate a payment token when the backend is built in Node.js and integrated with any PhonePe Mobile SDK. Let’s proceed to check the status of the order.
+
+Check Order Status with Node.js SDK
+It is used to check the status of an order.
+
+Request
+The request parameters are as follows:
+
+Parameter Name	Data Type	Mandatory
+(Yes/No)	Description
+merchantOrderId	String	Yes	The merchant order ID for which the status is fetched.
+details	Boolean	No	• true → Returns all payment attempt details under the paymentDetails list.
+• false → Returns only the latest payment attempt details.
+Sample Request
+
+import { StandardCheckoutClient, Env, MetaInfo, StandardCheckoutPayRequest } from '@phonepe-pg/pg-sdk-node';
+ 
+const clientId:string = "<clientId>";
+const clientSecret:string = "<clientSecret>";
+const clientVersion:string = <clientVersion>;  //insert your client version here
+const env:Env = Env.SANDBOX;      //change to Env.PRODUCTION when you go live
+ 
+const client = StandardCheckoutClient.getInstance(clientId, clientSecret, clientVersion, env);
+ 
+const merchantOrderId = '<MERCHANT_ORDER_ID>';                    //Order Id used for creating new order
+ 
+client.getOrderStatus(merchantOrderId).then((response) => {
+  const state = response.state;
+});
+Response
+The function returns an OrderStatusResponse object with the following properties:
+
+Property	Data Type	Description
+order_id	String	Order ID generated by PhonePe PG.
+state	String	Current state of the order: Expected values:
+• PENDING
+• FAILED
+• COMPLETED
+amount	Long	Order amount in paisa.
+expire_at	Long	Expiry time of the order in epoch.
+metaInfo	MetaInfo	Meta information provided by you during order creation.
+payment_details	List<PaymentDetail>	
+List of payment attempt details corresponding to the order.
+The paymentDetails property contains a list of payment details for each payment attempt made against an order. The details of each payment are explained in the table below.
+
+Property	Data Type	Description
+transactionId	Integer	The transaction ID generated by PhonePe PG.
+paymentMode	String	The payment method used
+• UPI_INTENT
+• UPI_COLLECT
+• UPI_QR
+• CARD
+• TOKEN
+• NET_BANKING
+timestamp	Long	Timestamp of the attempted transaction in epoch.
+amount	Integer	Order amount in paisa.
+state	String	Attempted transaction state. It can be any one of the following states:
+• PENDING
+• COMPLETED
+• FAILED
+errorCode	String	Error code (only if the transaction failed)
+detailedErrorCode	String	A more detailed error code (only if the transaction failed)
+splitInstruments	list<InstrumentCombo>	Contains split instrument details of all the transactions made.
+splitInstruments provides a list of InstrumentCombo objects. Details of each InstrumentCombo object are explained in the table below.
+
+list
+Property	Data Type	Type
+instrument	PaymentInstrumentV2	Instrument used for the payment.
+rails	PaymentRail	Rail used for the payment.
+amount	Integer	Amount transferred using the above instrument and rail.
+What’s Next?
+You’ve understood how to retrieve the status of an order using the getOrderStatus() function. Now, let’s move on to learn how to process refunds, which allows you to return funds to the customer for eligible transactions.
+
+Initiate and Verify Refunds with Node.js SDK
+It is used to initiate a refund using refund() function. This ensures the amount is returned to the customer’s original payment method.
+
+Initiate Refund Request
+You can use the RefundRequest.builder() to create the refund request and the following are the attributes that merchant can pass.
+
+Parameter Name	Data Type	Mandatory
+(Yes/No)	Description	Constraints
+merchantRefundId	String	Yes	Unique refund ID assigned by you.	Max Length = 63 characters.
+originalMerchantOrderId	String	Yes	The original order ID against which the refund is requested.	
+amount	Integer	Yes	Refund amount in paisa. Must be at least 1 paisa and not exceed the order amount.	Min value = 100 (in Paise), Max value = order amount.
+⚠️ Invalid Refund Amount!
+
+The refund amount cannot exceed the initiated amount. It must always be less than or equal to the amount originally initiated.
+
+Sample Request
+
+import { StandardCheckoutClient, Env, MetaInfo, StandardCheckoutPayRequest, RefundRequest } from '@phonepe-pg/pg-sdk-node';
+import { randomUUID } from 'crypto';
+ 
+const clientId = "<clientId>";
+const clientSecret = "<clientSecret>";
+const clientVersion = <clientVersion>;  //insert your client version here
+const env = Env.SANDBOX;      //change to Env.PRODUCTION when you go live
+ 
+const client = StandardCheckoutClient.getInstance(clientId, clientSecret, clientVersion, env);
+ 
+const refundId = randomUUID();
+const originalMerchantOrderId = '<MERCHANT_ORDER_ID>';    //merchantOrderId for which order has to be initiated
+const amount = 100                                      //amount to be refund
+ 
+const request = RefundRequest.builder()
+    .amount(amount)
+    .merchantRefundId(refundId)
+    .originalMerchantOrderId(originalMerchantOrderId)
+    .build();
+ 
+client.refund(request).then((response) => {
+    const state = response.state
+})
+Refund Initiation Response
+Sample Response
+
+RefundResponse {
+  refundId: 'OMR2607261642042046260148',
+  amount: 100,
+  currency: 'INR',
+  state: 'PENDING'
+}
+The function returns a RefundResponse object with the following properties:
+
+Property	Data Type	Description
+refundId	String	Refund ID generated by PhonePe PG.
+state	String	The status of the refund.
+amount	Long	The refunded amount (in paisa).
+Check Refund Status
+It is used to retrieve the status of a refund using getRefundStatus() function.
+
+Refund Status Request
+Request Parameters
+Parameter Name	Data Type	Mandatory
+(Yes/No)	Description
+refundId	String	Yes	Refund ID assigned by you at the time of initiation
+Sample Request
+
+import {StandardCheckoutClient, Env} from 'pg-sdk-node';
+ 
+const clientId = "<clientId>";
+const clientSecret = "<clientSecret>";
+const clientVersion = <clientVersion>;  //insert your client version here
+const env = Env.SANDBOX;      //change to Env.PRODUCTION when you go live
+ 
+const client = StandardCheckoutClient.getInstance(clientId, clientSecret, clientVersion, env);
+ 
+const refundId = '<REFUND_ID>'; //refundId used to initiate the refund
+ 
+client.getRefundStatus(refundId).then((response) => {
+    const state = response.state
+})
+Refund Status Response
+It returns a RefundStatusResponse Object.
+
+Response Parameters
+Property	Data Type	Description
+merchantId	String	Order ID generated by PhonePe PG.
+merchantRefundId	String	The refund ID created at the time of refund initiation.
+state	String	The status of the refund.
+amount	Integer	Amount to refund.
+paymentDetails	List<PaymentRefundDetail>	List of payment attempt details corresponding to the order.
+The PaymentRefundDetail property contains a list of payment details for each payment attempt made against an order. The details of each payment are explained in the table below.
+
+Property	Data Type	Description
+transactionId	Integer	The transaction ID generated by PhonePe PG.
+paymentMode	String	The payment method used
+• UPI_INTENT
+• UPI_COLLECT
+• UPI_QR
+• CARD
+• TOKEN
+• NET_BANKING
+timestamp	Long	Timestamp of the attempted transaction in epoch.
+amount	Integer	Order amount in paisa.
+state	String	Attempted transaction state. It can be any one of the following states:
+• PENDING
+• COMPLETED
+• FAILED
+errorCode	String	Error code (only if the transaction failed)
+detailedErrorCode	String	A more detailed error code (only if the transaction failed)
+splitInstruments	list<InstrumentCombo>	Contains split instrument details of all the transactions made.
+What’s Next?
+In this section, you’ve learned how to initiate a refund and check its status. In the next section, you’ll understand how payment verification is handled using Webhooks, and how to manually verify the payment in case the webhook callback fails. 
+
+Handle Webhooks with Node.js SDK
+Use callback verification to confirm that the callback you received from PhonePe is authentic.
+
+The standard_phonepe_client.validate_callback method is used to validate webhook or callback responses. You can use this method by passing all the necessary parameters.
+
+Request
+The request parameters are as follows:
+
+Request Parameters
+Parameter Name	Data Type	Description
+username	String	Your unique username configured for the callback URL
+password	String	Your unique password configured for the callback URL
+authorization	String	The Authorization token sent in the callback response
+responseBody	String	The actual response body received in the callback as a string
+Sample Request
+
+import { StandardCheckoutClient, Env } from 'pg-sdk-node';
+ 
+const clientId = "<clientId>";
+const clientSecret = "<clientSecret>";
+const clientVersion = <clientVersion>;  //insert your client version here
+const env = Env.SANDBOX;      //change to Env.PRODUCTION when you go live
+ 
+const client = StandardCheckoutClient.getInstance(clientId, clientSecret, clientVersion, env);
+ 
+const authorizationHeaderData = "ef4c914c591698b268db3c64163eafda7209a630f236ebf0eebf045460df723a" // received in the response headers
+const phonepeS2SCallbackResponseBodyString = "{\"type\": \"PG_ORDER_COMPLETED\",\"payload\": {}}"  // callback body as string
+  
+const usernameConfigured = "<MERCHANT_USERNAME>"
+const passwordConfigured = "<MERCHANT_PASSWORD>" 
+ 
+const callbackResponse = client.validateCallback(
+    usernameConfigured,
+    passwordConfigured,
+    authorizationHeaderData,
+    phonepeS2SCallbackResponseBodyString );
+ 
+const orderId = callbackResponse.payload.orderId;
+const state = callbackResponse.payload.state;
+Response
+The function returns a CallbackResponse object containing two main parameters: type, which indicates the event type, and payload, which holds all the event-specific details.
+
+Parameter Name	Data Type	Description
+type	CallbackType	Tells you what type of event happened (e.g., order completed, refund failed, etc.)
+payload	CallbackData	Contains all the details related to that event
+The event type are explained below:
+Callback Type	Description
+CHECKOUT_ORDER_COMPLETED	The payment was successfully completed
+CHECKOUT_ORDER_FAILED	The payment failed
+PG_REFUND_COMPLETED	A refund was successfully processed
+PG_REFUND_FAILED	A refund request failed
+PG_REFUND_ACCEPTED	PhonePe Payment Gateway acknowledged the refund request, but it’s not completed yet
+The payload details are explained below:
+
+CallbackData
+Parameter Name	Data Type	Description
+merchantId	String	Merchant ID from which the request was initiated
+orderId	String	Order ID generated by PhonePe Payment Gateway (only for order callbacks)
+originalMerchantOrderId	String	Order ID generated by you (only for order callbacks)
+refundId	String	Refund ID generated by PhonePe PG (only for refund callbacks)
+merchantRefundId	String	Refund ID generated by you (only for refund callbacks)
+state	String	The current state of the order or refund.
+amount	Long	The amount processed in paisa.
+expireAt	Long	The expiry timestamp in epoch format
+errorCode	String	The error code (only for failed transactions)
+detailedErrorCode	String	A more detailed error code (only for failures)
+metaInfo	MetaInfo	Metadata passed during order initialization
+paymentDetails	List<PaymentDetail>	The Payment details of the transaction
+The PaymentRefundDetail property contains a list of payment details for each payment attempt made against an order. The details of each payment are explained in the table below.
+
+Attribute	Data Type	Description
+transactionId	String	Merchant ID from which the request was initiated
+paymentMode	String	Order ID generated by PhonePe Payment Gateway (only for order callbacks)
+timestamp	Long	Order ID generated by you (only for order callbacks)
+state	String	Attempted transaction state. It can be any one of the following states:
+• COMPLETED
+• FAILED
+• PENDING
+errorCode	String	Error code (only present when the state is failed)
+detailedErrorCode	String	A more specific error code (only present when the state is failed)
+Exception Handling
+Exception handling in the PhonePe SDK is managed through the PhonePeException, which captures errors related to PhonePe APIs. It provides detailed information such as HTTP status code, error code, message, and additional error data to help identify and resolve issues effectively.
+
+PhonePeException
+Exception raised for errors related to PhonePe APIs.
+
+Attribute	Description
+code	The status code of the http response.
+message	The http error message.
+httpStatusCode	The status code of the http response.
+data	The details of the error that happened while calling PhonePe.
+Sample Request
+
+import { StandardCheckoutPayRequest, StandardCheckoutPayResponse } from 'pg-sdk-node';
+import { v4 as uuid } from 'uuid';
+ 
+const merchantOrderId = uuid();
+const redirectUrl = 'https://www.merchant.com/redirect';
+ 
+const request = StandardCheckoutPayRequest.builder()
+  .merchantOrderId(merchantOrderId)
+  .redirectUrl(redirectUrl)
+  .build();
+ 
+client.pay(request).then((response) => {
+  const checkoutPageUrl = response.redirectUrl;
+}).catch((error) => {
+    const error = error as PhonePeException;  //error thrown is of PhonePeException type
+    console.log(error.message);
+});
+Response
+InstrumentCombo
+Represents a combination of the payment instrument and the payment rail used to complete a transaction.
+Property Parameters
+Property	Type	
+instrument	PaymentInstrumentV2	Instrument used for the payment.
+rails	PaymentRail	Rail used for the payment.
+amount	long	Amount transferred using the above instrument and rail.
+PaymentRail
+Defines the type of rail used to initiate payment.
+UPI RAIL
+Property	Type
+type	PaymentRailType
+utr	String
+upi_transaction_id	String
+vpa	String
+PG RAIL
+Property	Type
+type	PaymentRailType
+transaction_id	String
+authorization_code	String
+service_transaction_id	String
+PaymentInstrumentV2
+Represents the instrument used to initiate a payment. Various instrument types are listed below:
+ACCOUNT
+Property	Type
+type	PaymentInstrumentType
+ifsc	String
+account_type	String
+masked_account_number	String
+account_holder_name	String
+CREDIT_CARD
+Property	Type
+type	PaymentInstrumentType
+bank_transaction_id	String
+bank_id	String
+arn	String
+brn	String
+DEBIT_CARD
+Property	Type
+type	PaymentInstrumentType
+bank_transaction_id	String
+bank_id	String
+arn	String
+brn	String
+NET_BANKING
+Property	Type
+type	PaymentInstrumentType
+bank_transaction_id	String
+bank_id	String
+arn	String
+brn	String
+EGV
+Property	Type
+type	PaymentInstrumentType
+cardNumber	String
+programId	String
+WALLET
+Property	Type
+type	PaymentInstrumentType
+walletId	String
+What’s Next?
+Now that you have learned how to verify the payment and what happens when the webhook fails, this concludes your website integration. The next step is to complete UAT testing and understand the process to go live.
