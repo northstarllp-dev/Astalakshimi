@@ -81,8 +81,17 @@ describe("ProfileContactUnlockDialog", () => {
     expect(screen.getByText("Contact unlocked")).toBeInTheDocument()
     expect(screen.getByText("+91 98765 43210")).toBeInTheDocument()
     expect(screen.getByRole("link", { name: /call now/i })).toHaveAttribute("href", "tel:9876543210")
+    expect(screen.getByRole("link", { name: /whatsapp/i })).toHaveAttribute("href", "https://wa.me/919876543210")
     expect(screen.queryByRole("button", { name: /pay ₹29/i })).not.toBeInTheDocument()
     expect(screen.queryByRole("link", { name: /view plans/i })).not.toBeInTheDocument()
+
+    // Clicking the number inside also gives options to Call or WhatsApp
+    const numberTrigger = screen.getByRole("button", { name: /contact number: \+91 98765 43210/i })
+    await userEvent.click(numberTrigger)
+    const callMenuItem = await screen.findByRole("menuitem", { name: /call now/i })
+    expect(callMenuItem).toHaveAttribute("href", "tel:9876543210")
+    const waMenuItem = await screen.findByRole("menuitem", { name: /chat on whatsapp/i })
+    expect(waMenuItem).toHaveAttribute("href", "https://wa.me/919876543210")
   })
 
   it("loads the phone when unlocked but no number was passed in", async () => {

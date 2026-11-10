@@ -224,8 +224,8 @@ export default function LandingPage() {
 
             <p className="mt-5 max-w-md rounded-xl border border-secondary/30 bg-secondary/10 px-3 py-2 text-xs leading-relaxed text-foreground/80">
               Why pay premium rates on big portals? Astalakshimi memberships start from{" "}
-              <span className="font-semibold text-primary">₹300</span>  with a free 3-month window from{" "}
-              <span className="font-semibold">14 Sep 2026</span>.
+              <span className="font-semibold text-primary">₹300</span> — with our{" "}
+              <span className="font-semibold text-primary">Silver plan free till 11 Feb 2027</span>.
             </p>
 
             <div className="mt-9">
@@ -354,10 +354,13 @@ export default function LandingPage() {
               }
 
               // Non-gold cards
+              const isSilver = plan.id === "silver"
               const badgeColor = isDiamond
                 ? { bg: "linear-gradient(90deg, #3d120c, #6b1024)", text: "#e8c84a" }
                 : isPlatinum
                 ? { bg: "linear-gradient(90deg, #1a2a3a, #2a3a4a)", text: "#a8c4e0" }
+                : isSilver
+                ? { bg: "linear-gradient(90deg, #334155, #64748b)", text: "#f8fafc" }
                 : { bg: "rgba(255,255,255,0.06)", text: "rgba(255,255,255,0.45)" }
 
               return (
@@ -408,7 +411,7 @@ export default function LandingPage() {
                     <Link href="/register" className="mt-5">
                       <button className="w-full rounded-xl border py-2.5 text-sm font-semibold transition-all hover:bg-white/10"
                         style={{ borderColor: "rgba(255,255,255,0.14)", color: "rgba(255,255,255,0.7)" }}>
-                        {plan.id === "free" ? "Start free" : "Choose Plan"}
+                        {plan.id === "free" ? "Start free" : plan.id === "silver" ? "Get Silver Free" : "Choose Plan"}
                       </button>
                     </Link>
                   </div>

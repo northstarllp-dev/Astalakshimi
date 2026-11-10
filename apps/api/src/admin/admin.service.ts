@@ -599,7 +599,7 @@ export class AdminService {
       });
 
       let finalPlanId = input.planId || 'free';
-      const launchOfferEnd = new Date('2026-12-17T23:59:59.999Z');
+      const launchOfferEnd = new Date('2027-02-11T23:59:59.999Z');
       const isWithinLaunchOffer = now < launchOfferEnd;
 
       if (finalPlanId === 'free' && isWithinLaunchOffer) {

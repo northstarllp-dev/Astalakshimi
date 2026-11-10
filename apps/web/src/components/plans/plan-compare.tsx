@@ -3,7 +3,7 @@
 import * as React from "react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { MEMBERSHIP_PLANS, type PlanId } from "@/lib/plans"
+import { MEMBERSHIP_PLANS, isSilverLaunchOfferActive, type PlanId } from "@/lib/plans"
 import { cn } from "@/lib/utils"
 import { Check } from "lucide-react"
 
@@ -72,6 +72,7 @@ export function PlanCompare({ currentPlanId, selectedPlanId, onSelect, onChoose 
             {MEMBERSHIP_PLANS.map((plan) => {
               const isCurrent = plan.id === currentPlanId
               const isSelected = plan.id === selectedPlanId
+              const isSilver = plan.id === "silver"
               const isGold = plan.id === "gold"
               const isPlatinum = plan.id === "platinum"
               const isDiamond = plan.id === "diamond"
@@ -95,12 +96,13 @@ export function PlanCompare({ currentPlanId, selectedPlanId, onSelect, onChoose 
                     <div
                       className={cn(
                         "px-3 py-2 text-center text-[10px] font-bold tracking-[0.18em] uppercase",
+                        isSilver && "bg-gradient-to-r from-slate-200 via-slate-100 to-slate-200 text-slate-900 border-b border-slate-300 font-bold",
                         isGold && "bg-gradient-to-r from-[#a07818] via-[#e8c84a] to-[#a07818] text-[#1a0e08]",
                         isPlatinum && "bg-peacock text-accent-foreground",
                         isDiamond && "bg-primary text-primary-foreground"
                       )}
                     >
-                      {isGold ? `✦ ${plan.badge} ✦` : plan.badge}
+                      {isGold ? `✦ ${plan.badge} ✦` : isSilver ? `✦ ${plan.badge} ✦` : plan.badge}
                     </div>
                   )}
 
@@ -174,7 +176,9 @@ export function PlanCompare({ currentPlanId, selectedPlanId, onSelect, onChoose 
                           }}
                         >
                           {TIER_ORDER.indexOf(plan.id) > TIER_ORDER.indexOf(currentPlanId)
-                            ? `Upgrade to ${plan.name}`
+                            ? plan.id === "silver" && isSilverLaunchOfferActive()
+                              ? "Get Silver Free"
+                              : `Upgrade to ${plan.name}`
                             : plan.id === "free"
                               ? "Start free"
                               : `Switch to ${plan.name}`}

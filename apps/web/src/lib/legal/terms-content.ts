@@ -5,9 +5,9 @@
  */
 
 export const TERMS_META = {
-  version: "1.0-draft",
-  effectiveDateLabel: "[EFFECTIVE_DATE]",
-  lastUpdatedLabel: "3 November 2026 (draft)",
+  version: "1.0",
+  effectiveDateLabel: "10 November 2026",
+  lastUpdatedLabel: "10 November 2026",
 } as const
 
 export type TermsBlock =
@@ -33,7 +33,7 @@ export const TERMS_SECTIONS: TermsSection[] = [
       },
       {
         type: "p",
-        text: 'The Astalakshimi matrimony platform at [WEBSITE_URL] and related apps or services (the "Platform") is operated by [COMPANY_LEGAL_NAME] [CIN_OR_LLPIN], having its registered office at [REGISTERED_ADDRESS] ("Company", "we", "us").',
+        text: 'The Astalakshimi matrimony platform at https://astalakshimi.com and related apps or services (the "Platform") is operated by Sri Astalakshmi Groups, having its office at Chennai, Tamil Nadu, India ("Company", "we", "us").',
       },
       {
         type: "p",
@@ -142,7 +142,7 @@ export const TERMS_SECTIONS: TermsSection[] = [
     blocks: [
       {
         type: "p",
-        text: "You are responsible for safeguarding OTP access, devices, and login sessions. Activity under your account is deemed yours. Notify [SUPPORT_EMAIL] promptly of any suspected unauthorised access. We are not liable for loss arising from your failure to secure your account.",
+        text: "You are responsible for safeguarding OTP access, devices, and login sessions. Activity under your account is deemed yours. Notify sriashtalakshmimatrimony@gmail.com promptly of any suspected unauthorised access. We are not liable for loss arising from your failure to secure your account.",
       },
       {
         type: "p",
@@ -285,7 +285,7 @@ export const TERMS_SECTIONS: TermsSection[] = [
       },
       {
         type: "p",
-        text: "Report fake profiles, harassment, obscene content, impersonation, or suspected deepfakes using in-product reporting (when available) or by writing to [GRIEVANCE_OFFICER_EMAIL] / [SUPPORT_EMAIL].",
+        text: "Report fake profiles, harassment, obscene content, impersonation, or suspected deepfakes using in-product reporting (when available) or by writing to sriashtalakshmimatrimony@gmail.com or calling +91 97892 54680.",
       },
       {
         type: "p",
@@ -317,7 +317,7 @@ export const TERMS_SECTIONS: TermsSection[] = [
       },
       {
         type: "p",
-        text: "You may stop using the Platform and request account closure via Settings or [SUPPORT_EMAIL]. Provisions that by nature should survive (IP, disclaimers, liability limits, indemnity, governing law) survive termination. Unused paid benefits on termination for your breach are forfeited, subject to mandatory consumer law and the Refund Policy.",
+        text: "You may stop using the Platform and request account closure via Settings or by emailing sriashtalakshmimatrimony@gmail.com. Provisions that by nature should survive (IP, disclaimers, liability limits, indemnity, governing law) survive termination. Unused paid benefits on termination for your breach are forfeited, subject to mandatory consumer law and the Refund Policy.",
       },
     ],
   },
@@ -374,10 +374,10 @@ export const TERMS_SECTIONS: TermsSection[] = [
       {
         type: "ul",
         items: [
-          "Name: [GRIEVANCE_OFFICER_NAME]",
-          "Email: [GRIEVANCE_OFFICER_EMAIL]",
-          "Phone: [GRIEVANCE_OFFICER_PHONE]",
-          "Address: [REGISTERED_ADDRESS]",
+          "Name: Grievance Officer, Sri Astalakshmi Groups",
+          "Email: sriashtalakshmimatrimony@gmail.com",
+          "Phone / WhatsApp: +91 97892 54680",
+          "Address: Sri Astalakshmi Groups, Chennai, Tamil Nadu, India",
           "Hours: 10:00–18:00 IST, Monday–Saturday (excluding public holidays)",
         ],
       },
@@ -397,11 +397,11 @@ export const TERMS_SECTIONS: TermsSection[] = [
     blocks: [
       {
         type: "p",
-        text: "These Terms are governed by the laws of India. Subject to the paragraph below, courts at [JURISDICTION_CITY], [JURISDICTION_STATE], India shall have exclusive jurisdiction.",
+        text: "These Terms are governed by the laws of India. Subject to the paragraph below, courts at Chennai, Tamil Nadu, India shall have exclusive jurisdiction.",
       },
       {
         type: "p",
-        text: "If a dispute is not resolved within 30 days of written notice to [SUPPORT_EMAIL] or the Grievance Officer, either party may refer it to arbitration under the Arbitration and Conciliation Act, 1996, by a sole arbitrator mutually appointed (or appointed under the Act if the parties cannot agree). Seat: [JURISDICTION_CITY]. Language: English. This does not prevent either party from seeking interim relief from competent courts for IP protection or urgent safety matters.",
+        text: "If a dispute is not resolved within 30 days of written notice to sriashtalakshmimatrimony@gmail.com or the Grievance Officer, either party may refer it to arbitration under the Arbitration and Conciliation Act, 1996, by a sole arbitrator mutually appointed (or appointed under the Act if the parties cannot agree). Seat: Chennai. Language: English. This does not prevent either party from seeking interim relief from competent courts for IP protection or urgent safety matters.",
       },
     ],
   },
@@ -419,7 +419,11 @@ export const TERMS_SECTIONS: TermsSection[] = [
       },
       {
         type: "ul",
-        items: ["Member support: [SUPPORT_EMAIL]", "Website: [WEBSITE_URL]"],
+        items: [
+          "Member support & Grievance: sriashtalakshmimatrimony@gmail.com",
+          "Phone / WhatsApp: +91 97892 54680",
+          "Website: https://astalakshimi.com",
+        ],
       },
     ],
   },

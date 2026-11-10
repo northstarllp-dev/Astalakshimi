@@ -762,7 +762,7 @@ export class ProfilesService {
           .where(eq(plans.slug, 'silver'))
           .limit(1);
         
-        const launchOfferEnd = new Date('2026-12-17T23:59:59.999Z');
+        const launchOfferEnd = new Date('2027-02-11T23:59:59.999Z');
         const now = new Date();
         
         if (silverPlan && now < launchOfferEnd) {

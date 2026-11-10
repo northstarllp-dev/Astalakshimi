@@ -26,8 +26,7 @@ async function run() {
   
   let count = 0;
   for (const u of usersToUpdate) {
-    const expiresAt = new Date();
-    expiresAt.setDate(expiresAt.getDate() + silverPlan.durationDays);
+    const expiresAt = new Date('2027-02-11T23:59:59.999Z');
     await db.insert(subscriptions).values({
       userId: u.id,
       planId: silverPlan.id,

@@ -68,8 +68,8 @@ describe("Admin Store - Revenue Calculation", () => {
       ...baseProfile,
       plan: "Silver",
       planExpiry: new Date(
-        new Date("2027-01-01T00:00:00Z").getTime() + silverPlan.durationDays * 24 * 60 * 60 * 1000
-      ).toISOString(), // Bought on 2027-01-01 (after launch offer)
+        new Date("2027-03-01T00:00:00Z").getTime() + silverPlan.durationDays * 24 * 60 * 60 * 1000
+      ).toISOString(), // Bought on 2027-03-01 (after launch offer)
     } as unknown as AdminProfile
 
     const stats = getAdminStats([profile])
@@ -83,8 +83,8 @@ describe("Admin Store - Revenue Calculation", () => {
       ...baseProfile,
       plan: "Platinum",
       planExpiry: new Date(
-        new Date("2027-01-01T00:00:00Z").getTime() + platinumPlan.durationDays * 24 * 60 * 60 * 1000
-      ).toISOString(), // Bought on 2027-01-01 (after launch offer)
+        new Date("2027-03-01T00:00:00Z").getTime() + platinumPlan.durationDays * 24 * 60 * 60 * 1000
+      ).toISOString(), // Bought on 2027-03-01 (after launch offer)
     } as unknown as AdminProfile
 
     const stats = getAdminStats([profile])

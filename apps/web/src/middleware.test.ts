@@ -53,7 +53,16 @@ describe("middleware", () => {
   })
 
   it("allows logged-out users on the pages linked from the landing footer", async () => {
-    for (const p of ["/terms", "/privacy", "/refund", "/support"]) {
+    for (const p of [
+      "/terms",
+      "/terms-of-use",
+      "/privacy",
+      "/privacy-policy",
+      "/refund",
+      "/refunds",
+      "/refund-policy",
+      "/support",
+    ]) {
       const res = await middleware(makeReq(p))
       expect(res).toEqual({ type: "next" })
     }

@@ -15,6 +15,8 @@ import { Button } from "@/components/ui/button"
 import { EXTRA_CONTACT_FEE } from "@/lib/plans"
 import { useUnlockContactMutation, usePayExtraContactUnlockMutation } from "@/hooks/queries"
 import { CheckCircle2, Loader2, Lock, Phone } from "lucide-react"
+import { RevealedContactAction, WhatsAppIcon } from "@/components/profile/revealed-contact-action"
+import { formatPhone, getWhatsAppUrl } from "@/lib/contact-actions"
 
 export type ContactAccessState = {
   canView: boolean
@@ -27,17 +29,6 @@ export type ContactAccessState = {
   canPayExtra: boolean
   extraContactFeePaise: number
   planSlug: string
-}
-
-function formatPhone(phone: string) {
-  const digits = phone.replace(/\D/g, "")
-  if (digits.length === 10) {
-    return `+91 ${digits.slice(0, 5)} ${digits.slice(5)}`
-  }
-  if (digits.length === 12 && digits.startsWith("91")) {
-    return `+91 ${digits.slice(2, 7)} ${digits.slice(7)}`
-  }
-  return phone.startsWith("+") ? phone : `+${phone}`
 }
 
 export function ProfileContactUnlockDialog({
@@ -147,9 +138,12 @@ export function ProfileContactUnlockDialog({
         <div className="rounded-xl border border-primary/15 bg-primary/5 px-4 py-3 text-center">
           <Phone className="mx-auto mb-1.5 h-4 w-4 text-primary" />
           {isUnlocked && revealedPhone ? (
-            <p className="font-mono text-base font-semibold tracking-wide text-foreground">
-              {formatPhone(revealedPhone)}
-            </p>
+            <div className="flex flex-col items-center">
+              <RevealedContactAction phone={revealedPhone} size="lg" />
+              <p className="mt-1 text-[11px] text-muted-foreground">
+                Click number to call or WhatsApp
+              </p>
+            </div>
           ) : isUnlocked && busy ? (
             <p className="inline-flex items-center justify-center gap-2 text-sm text-muted-foreground">
               <Loader2 className="h-4 w-4 animate-spin" /> Loading number…
@@ -171,9 +165,27 @@ export function ProfileContactUnlockDialog({
         <DialogFooter className="flex-col gap-2 sm:flex-col sm:space-x-0">
           {isUnlocked ? (
             revealedPhone ? (
-              <Button type="button" className="w-full" asChild>
-                <a href={`tel:${revealedPhone.replace(/\D/g, "")}`}>Call now</a>
-              </Button>
+              <div className="grid grid-cols-2 gap-2 w-full">
+                <Button type="button" className="w-full gap-1.5" asChild>
+                  <a href={`tel:${revealedPhone.replace(/\D/g, "")}`}>
+                    <Phone className="h-4 w-4" /> Call now
+                  </a>
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="w-full gap-1.5 border-emerald-500/40 text-emerald-700 hover:bg-emerald-50 hover:text-emerald-800 dark:border-emerald-500/40 dark:text-emerald-400 dark:hover:bg-emerald-950/40"
+                  asChild
+                >
+                  <a
+                    href={getWhatsAppUrl(revealedPhone)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    <WhatsAppIcon className="h-4 w-4 fill-emerald-600 dark:fill-emerald-400" /> WhatsApp
+                  </a>
+                </Button>
+              </div>
             ) : (
               <p className="text-center text-sm text-muted-foreground">This contact is already unlocked.</p>
             )

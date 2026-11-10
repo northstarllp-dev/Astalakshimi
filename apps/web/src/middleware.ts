@@ -4,7 +4,16 @@ const AUTH_COOKIE = "astalakshimi.auth_token"
 const HAS_PROFILE_COOKIE = "astalakshimi.has_profile"
 
 /** Pages linked from the site footer/signup must stay reachable in every auth state. */
-const PUBLIC_PATHS = new Set(["/terms", "/privacy", "/refund", "/support"])
+const PUBLIC_PATHS = new Set([
+  "/terms",
+  "/terms-of-use",
+  "/privacy",
+  "/privacy-policy",
+  "/refund",
+  "/refunds",
+  "/refund-policy",
+  "/support",
+])
 
 /** Routes allowed while authenticated but before a profile exists. */
 const ONBOARDING_ALLOWLIST = new Set(["/register", ...PUBLIC_PATHS])

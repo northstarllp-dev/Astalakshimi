@@ -5,7 +5,7 @@ import { Badge } from "@/components/ui/badge"
 import * as React from "react"
 import Link from "next/link"
 import { Button } from "@/components/ui/button"
-import { getPlanById, MEMBERSHIP_PLANS, PLAN_FEATURE_MATRIX, CURRENT_PLAN_ID, featureCell, computeAddonPrice, DURATION_ADDONS, PLAN_IDS, type PlanId } from "@/lib/plans"
+import { getPlanById, MEMBERSHIP_PLANS, PLAN_FEATURE_MATRIX, CURRENT_PLAN_ID, isSilverLaunchOfferActive, featureCell, computeAddonPrice, DURATION_ADDONS, PLAN_IDS, type PlanId } from "@/lib/plans"
 import { PlanCompare } from "@/components/plans/plan-compare"
 import { CurrentPlanStatusCard } from "@/components/dashboard/current-plan-status-card"
 import { planSelectSchema } from "@/lib/validation"
@@ -14,6 +14,7 @@ import {
   Check,
   Crown,
   Lock,
+  Sparkles,
   X,
 } from "lucide-react"
 
@@ -81,6 +82,25 @@ export default function PlansPage() {
       </div>
 
       <CurrentPlanStatusCard onUpgrade={scrollToCompare} />
+
+      {isSilverLaunchOfferActive() && (
+        <div className="rounded-2xl border border-secondary/40 bg-gradient-to-r from-secondary/15 via-primary/5 to-secondary/10 p-4 sm:flex sm:items-center sm:justify-between gap-4 shadow-xs">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-wider text-secondary-foreground flex items-center gap-1.5">
+              <Sparkles className="h-3.5 w-3.5 text-secondary" /> Launch Offer Active
+            </p>
+            <h3 className="mt-1 font-serif text-lg font-bold text-foreground">
+              Silver Plan is Free till 11 Feb 2027
+            </h3>
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              Enjoy 10 contacts/month, mutual details, and advanced features for free until 11 Feb 2027.
+            </p>
+          </div>
+          <Badge className="mt-2 sm:mt-0 w-fit shrink-0 border-secondary/40 bg-secondary/20 text-foreground font-semibold px-3 py-1">
+            Free till Feb 11
+          </Badge>
+        </div>
+      )}
 
       <div id="plan-compare">
         <PlanCompare

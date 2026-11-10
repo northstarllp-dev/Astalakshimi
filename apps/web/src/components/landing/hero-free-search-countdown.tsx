@@ -3,8 +3,8 @@
 import * as React from "react"
 import { cn } from "@/lib/utils"
 
-/** Free 3-month offer: starts 14 Sep 2026, ends 14 Dec 2026 (IST). */
-export const FREE_PROFILE_SEARCH_ENDS_AT = new Date("2026-12-14T23:59:59+05:30")
+/** Free Silver plan offer: valid till 11 Feb 2027 (IST). */
+export const FREE_PROFILE_SEARCH_ENDS_AT = new Date("2027-02-11T23:59:59+05:30")
 
 type TimeLeft = {
   days: number
@@ -44,8 +44,8 @@ export function HeroFreeSearchCountdown({ className }: { className?: string }) {
         className
       )}
     >
-      <span className="font-semibold">3 months free</span>
-      {" from 14 Sep 2026 · "}
+      <span className="font-semibold">Free Silver plan</span>
+      {" till 11 Feb 2027 · "}
       <span suppressHydrationWarning className="tabular-nums">
         {left.days}d {left.hours}h {left.minutes}m left
       </span>

@@ -52,6 +52,11 @@ export const REFERRAL_STORAGE_KEY = "astalakshimi.referral"
 export const CURRENT_PLAN_ID: PlanId = "free"
 export const RENEWAL_WINDOW_DAYS = 7
 export const EXTRA_CONTACT_FEE = 29
+export const SILVER_LAUNCH_OFFER_END = new Date("2027-02-11T23:59:59+05:30")
+
+export function isSilverLaunchOfferActive(now = new Date()): boolean {
+  return now.getTime() < SILVER_LAUNCH_OFFER_END.getTime()
+}
 
 /** Feature matrix for the comparison table */
 export const PLAN_FEATURE_MATRIX: PlanFeature[] = [
@@ -163,7 +168,8 @@ export const MEMBERSHIP_PLANS: MembershipPlan[] = [
     priceInPaise: 29900,
     period: "3 months",
     durationDays: 90,
-    tagline: "More interests, monthly contacts, and mutual details.",
+    badge: "Free till Feb 11",
+    tagline: "Free launch offer till 11 Feb 2027. More interests, monthly contacts, and mutual details.",
     features: [
       "100 interests / 3 months",
       "10 contact unlocks / month",

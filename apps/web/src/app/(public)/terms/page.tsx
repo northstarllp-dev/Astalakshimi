@@ -2,6 +2,7 @@ import type { Metadata } from "next"
 import Link from "next/link"
 import { SiteHeader } from "@/components/layout/site-header"
 import { SiteFooter } from "@/components/layout/site-footer"
+import { LegalContactSection } from "@/components/legal/legal-contact-section"
 import { TERMS_META, TERMS_SECTIONS, type TermsBlock } from "@/lib/legal/terms-content"
 
 export const metadata: Metadata = {
@@ -80,8 +81,8 @@ export default function TermsPage() {
 
         <div className="mt-6 space-y-3 rounded-2xl border border-secondary/25 bg-card p-4 text-sm leading-relaxed text-muted-foreground sm:p-5">
           <p>
-            This draft is for product review. Replace bracketed placeholders and have a qualified Indian
-            lawyer review the text before launch. Companion policies:{" "}
+            Welcome to Sri Astalakshmi Matrimony. These Terms of Use govern your access and use of our matrimonial matchmaking services.
+            Please also review our companion policies:{" "}
             <Link href="/privacy" className="font-medium text-primary underline-offset-2 hover:underline">
               Privacy Policy
             </Link>{" "}
@@ -124,10 +125,17 @@ export default function TermsPage() {
           ))}
         </div>
 
-        <p className="mt-12 border-t border-border pt-6 text-xs text-muted-foreground">
-          Research notes and competitor comparisons for this draft live under{" "}
-          <code className="rounded bg-muted px-1 py-0.5 font-mono text-[0.85em]">docs/legal/</code> in the
-          project repository. This page is not a substitute for legal advice.
+        <div className="mt-12">
+          <LegalContactSection
+            title="Have Questions About Our Terms?"
+            description="Our member support and grievance officers are available to assist with any legal, profile, or platform questions."
+            subject="Terms of Use Inquiry"
+          />
+        </div>
+
+        <p className="mt-8 border-t border-border pt-6 text-xs text-muted-foreground">
+          Sri Astalakshmi Matrimony is a matrimonial matchmaking platform operated by Sri Astalakshmi Groups. 
+          All rights reserved.
         </p>
       </main>
 

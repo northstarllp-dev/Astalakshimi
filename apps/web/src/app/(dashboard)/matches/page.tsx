@@ -8,6 +8,8 @@ import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { useInterestsQuery, useUnlockedContactsQuery, useContactUsageQuery } from "@/hooks/queries"
 import { ProfileContactUnlockDialog } from "@/components/profile/profile-contact-unlock-dialog"
+import { RevealedContactAction, WhatsAppIcon } from "@/components/profile/revealed-contact-action"
+import { getPhoneCallUrl, getWhatsAppUrl } from "@/lib/contact-actions"
 import { cn, getMediaUrl } from "@/lib/utils"
 import {
   HeartHandshake,
@@ -355,15 +357,30 @@ function UnlockedContactsTab() {
                 {item.city || "India"}
                 {item.caste ? ` · ${item.caste}` : ""}
               </p>
-              <p className="mt-2 font-mono text-sm font-semibold text-foreground">
-                {item.phone}
-              </p>
-              <div className="mt-3">
+              <div className="mt-2">
+                <RevealedContactAction phone={item.phone} align="start" size="sm" />
+              </div>
+              <div className="mt-3 flex flex-wrap gap-2">
                 <Link href={`/profiles/${item.profileId}`}>
                   <Button size="sm" variant="outline" className="h-8 px-3 text-xs">
                     View profile
                   </Button>
                 </Link>
+                <Button size="sm" className="h-8 gap-1.5 px-3 text-xs" asChild>
+                  <a href={getPhoneCallUrl(item.phone)}>
+                    <Phone className="h-3.5 w-3.5" /> Call
+                  </a>
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="h-8 gap-1.5 px-3 text-xs border-emerald-500/40 text-emerald-700 hover:bg-emerald-50 hover:text-emerald-800 dark:border-emerald-500/40 dark:text-emerald-400 dark:hover:bg-emerald-950/40"
+                  asChild
+                >
+                  <a href={getWhatsAppUrl(item.phone)} target="_blank" rel="noopener noreferrer">
+                    <WhatsAppIcon className="h-3.5 w-3.5 fill-emerald-600 dark:fill-emerald-400" /> WhatsApp
+                  </a>
+                </Button>
               </div>
             </div>
           </div>

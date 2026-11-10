@@ -410,7 +410,7 @@ export function getAdminStats(overrideProfiles?: AdminProfile[]): AdminStats {
   const pending = profiles.filter((p) => p.verificationStatus === "pending")
 
   const launchStart = new Date("2026-09-17T00:00:00+05:30").getTime()
-  const launchEnd = new Date("2026-12-17T00:00:00+05:30").getTime()
+  const launchEnd = new Date("2027-02-11T23:59:59+05:30").getTime()
 
   let calculatedRevenue = 0
   for (const p of profiles) {

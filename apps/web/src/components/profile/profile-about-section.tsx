@@ -23,6 +23,8 @@ import {
   ProfileContactUnlockDialog,
   type ContactAccessState,
 } from "@/components/profile/profile-contact-unlock-dialog"
+import { RevealedContactAction } from "@/components/profile/revealed-contact-action"
+import { formatPhone } from "@/lib/contact-actions"
 import { maritalAsksChildren } from "@/lib/identity-fields"
 
 function DetailRow({ label, value }: { label: string; value: string }) {
@@ -32,17 +34,6 @@ function DetailRow({ label, value }: { label: string; value: string }) {
       <dd className="text-right text-sm font-medium text-foreground">{value}</dd>
     </div>
   )
-}
-
-function formatPhone(phone: string) {
-  const digits = phone.replace(/\D/g, "")
-  if (digits.length === 10) {
-    return `+91 ${digits.slice(0, 5)} ${digits.slice(5)}`
-  }
-  if (digits.length === 12 && digits.startsWith("91")) {
-    return `+91 ${digits.slice(2, 7)} ${digits.slice(7)}`
-  }
-  return phone.startsWith("+") ? phone : `+${phone}`
 }
 
 const MASKED_PHONE = "+91 ••••• •••••"
@@ -198,7 +189,7 @@ export function ProfileAboutSection({
             </dt>
             <dd className="text-right">
               {isRevealed && storedPhone ? (
-                <span className="text-sm font-medium text-foreground">{formatPhone(storedPhone)}</span>
+                <RevealedContactAction phone={storedPhone} align="end" />
               ) : (
                 <button
                   type="button"
