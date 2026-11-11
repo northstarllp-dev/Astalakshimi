@@ -4,6 +4,7 @@ import { SiteHeader } from "@/components/layout/site-header"
 import { SiteFooter } from "@/components/layout/site-footer"
 import { HeroRegisterCard } from "@/components/landing/hero-register-card"
 import { HeroFreeSearchCountdown } from "@/components/landing/hero-free-search-countdown"
+import { LaunchSplashWrapper } from "@/components/landing/launch-splash-wrapper"
 import { Button } from "@/components/ui/button"
 import { IMAGES } from "@/lib/images"
 import { MEMBERSHIP_PLANS } from "@/lib/plans"
@@ -40,6 +41,7 @@ const communities = [
 
 export default function LandingPage() {
   return (
+    <LaunchSplashWrapper>
     <div className="flex min-h-dvh flex-col bg-background">
       <SiteHeader />
       <HeroFreeSearchCountdown />
@@ -545,5 +547,6 @@ export default function LandingPage() {
 
       <SiteFooter />
     </div>
+    </LaunchSplashWrapper>
   )
 }
