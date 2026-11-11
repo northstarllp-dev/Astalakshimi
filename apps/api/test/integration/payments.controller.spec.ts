@@ -42,9 +42,27 @@ describe('PaymentsController (PhonePe)', () => {
       currency: 'INR',
     };
     paymentsService.createOrder.mockResolvedValue(expected as any);
-    const result = await controller.createOrder(mockUserSession, { planId: 'silver' });
-    expect(paymentsService.createOrder).toHaveBeenCalledWith(mockUserSession.userId, 'silver');
+    const result = await controller.createOrder(mockUserSession, { planId: 'silver' }, undefined);
+    expect(paymentsService.createOrder).toHaveBeenCalledWith(
+      mockUserSession.userId,
+      'silver',
+      undefined,
+    );
     expect(result).toEqual(expected);
+  });
+
+  it('forwards the browsing origin so payment returns to the same host', async () => {
+    paymentsService.createOrder.mockResolvedValue({} as any);
+    await controller.createOrder(
+      mockUserSession,
+      { planId: 'silver' },
+      'https://www.salmamatrimony.in',
+    );
+    expect(paymentsService.createOrder).toHaveBeenCalledWith(
+      mockUserSession.userId,
+      'silver',
+      'https://www.salmamatrimony.in',
+    );
   });
 
   it('verifies the order server-side', async () => {

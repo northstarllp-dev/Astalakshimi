@@ -180,6 +180,11 @@ describe('PaymentsService (PhonePe)', () => {
           'payments.phonepeWebhookUsername': 'webhook-user',
           'payments.phonepeWebhookPassword': 'webhook-pass',
           'app.frontendUrl': 'http://localhost:3000',
+          'app.corsOrigins': [
+            'http://localhost:3000',
+            'https://www.salmamatrimony.in',
+            'https://salmamatrimony.in',
+          ],
         };
         return map[key] ?? null;
       }),
@@ -259,6 +264,30 @@ describe('PaymentsService (PhonePe)', () => {
       await expect(paymentsService.createOrder('user-1', 'silver')).rejects.toThrow(ForbiddenException);
       expect(phonepe.pay).not.toHaveBeenCalled();
     });
+
+    it('returns the member to the origin site they are browsing', async () => {
+      queueSelect(mockDb, [[profile], [paidPlan], [], [owner]]);
+      await paymentsService.createOrder('user-1', 'silver', 'https://www.salmamatrimony.in');
+      expect(phonepe.pay.mock.calls[0][0].redirectUrl).toMatch(
+        /^https:\/\/www\.salmamatrimony\.in\/checkout\/return\?orderId=/,
+      );
+    });
+
+    it('ignores an unknown origin and uses the configured frontend', async () => {
+      queueSelect(mockDb, [[profile], [paidPlan], [], [owner]]);
+      await paymentsService.createOrder('user-1', 'silver', 'https://evil.example.com');
+      expect(phonepe.pay.mock.calls[0][0].redirectUrl).toMatch(
+        /^http:\/\/localhost:3000\/checkout\/return\?orderId=/,
+      );
+    });
+
+    it('tolerates a trailing slash on the origin', async () => {
+      queueSelect(mockDb, [[profile], [paidPlan], [], [owner]]);
+      await paymentsService.createOrder('user-1', 'silver', 'https://salmamatrimony.in/');
+      expect(phonepe.pay.mock.calls[0][0].redirectUrl).toMatch(
+        /^https:\/\/salmamatrimony\.in\/checkout\/return\?orderId=/,
+      );
+    });
   });
 
   describe('createContactUnlockOrder', () => {
@@ -292,6 +321,18 @@ describe('PaymentsService (PhonePe)', () => {
       );
       expect(phonepe.pay).not.toHaveBeenCalled();
       expect(mockDb.insert).not.toHaveBeenCalled();
+    });
+
+    it('returns the member to the origin site they are browsing', async () => {
+      queueSelect(mockDb, [[profile], [{ id: 'target-1' }], [], [owner]]);
+      await paymentsService.createContactUnlockOrder(
+        'user-1',
+        'target-1',
+        'https://www.salmamatrimony.in',
+      );
+      expect(phonepe.pay.mock.calls[0][0].redirectUrl).toMatch(
+        /^https:\/\/www\.salmamatrimony\.in\/checkout\/return\?orderId=.*&targetProfileId=target-1$/,
+      );
     });
   });
 

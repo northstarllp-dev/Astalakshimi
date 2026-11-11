@@ -87,7 +87,7 @@ async function handleProxy(request: NextRequest, { params }: { params: Promise<{
             value: newAccessToken,
             httpOnly: true,
             secure: process.env.NODE_ENV === 'production',
-            sameSite: 'strict',
+            sameSite: 'lax',
             path: '/',
             maxAge: 7 * 24 * 60 * 60,
           });
@@ -98,7 +98,7 @@ async function handleProxy(request: NextRequest, { params }: { params: Promise<{
               value: newRefreshToken,
               httpOnly: true,
               secure: process.env.NODE_ENV === 'production',
-              sameSite: 'strict',
+              sameSite: 'lax',
               path: '/',
               maxAge: 7 * 24 * 60 * 60,
             });

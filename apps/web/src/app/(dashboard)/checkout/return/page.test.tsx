@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest"
-import { render, screen, waitFor } from "@testing-library/react"
+import { fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { queryKeys } from "@/hooks/queries"
 import CheckoutReturnPage from "./page"
 
@@ -55,7 +55,6 @@ describe("checkout return", () => {
     expect(sessionStorage.getItem("astalakshimi.phonepeCheckout")).toBeNull()
     expect(screen.queryByText("Payment failed")).not.toBeInTheDocument()
   })
-
   it("uses the stored order when the return query has no order id", async () => {
     search = ""
     sessionStorage.setItem(
@@ -100,5 +99,33 @@ describe("checkout return", () => {
       orderId: "pp_order_1",
       targetProfileId: "target-1",
     })
+  })
+
+  it("does not claim failure when the gateway cannot be reached", async () => {
+    verifyOrder.mockRejectedValue(new Error("Unable to verify payment status"))
+    render(<CheckoutReturnPage />)
+    expect(await screen.findByText("We couldn't confirm yet")).toBeInTheDocument()
+    expect(screen.queryByText("Payment failed")).not.toBeInTheDocument()
+    expect(replace).not.toHaveBeenCalled()
+  })
+
+  it("retries verification from the failed screen", async () => {
+    verifyOrder.mockResolvedValueOnce({ success: false, status: "FAILED" })
+    render(<CheckoutReturnPage />)
+    expect(await screen.findByText("Payment failed")).toBeInTheDocument()
+
+    verifyOrder.mockResolvedValueOnce({ success: true, status: "COMPLETED" })
+    fireEvent.click(screen.getByRole("button", { name: "Re-check payment status" }))
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("/plans"))
+  })
+
+  it("retries verification from the pending screen", async () => {
+    verifyOrder.mockResolvedValueOnce({ success: false, status: "PENDING" })
+    render(<CheckoutReturnPage />)
+    expect(await screen.findByText("Payment pending")).toBeInTheDocument()
+
+    verifyOrder.mockResolvedValueOnce({ success: true, status: "COMPLETED" })
+    fireEvent.click(screen.getByRole("button", { name: "Check again" }))
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("/plans"))
   })
 })

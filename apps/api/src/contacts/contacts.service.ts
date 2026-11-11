@@ -22,8 +22,8 @@ export class ContactsService {
     return this.entitlementsService.unlockContactWithQuota(userId, targetProfileId);
   }
 
-  createPaidUnlockOrder(userId: string, targetProfileId: string) {
-    return this.paymentsService.createContactUnlockOrder(userId, targetProfileId);
+  createPaidUnlockOrder(userId: string, targetProfileId: string, origin?: string | null) {
+    return this.paymentsService.createContactUnlockOrder(userId, targetProfileId, origin);
   }
 
   verifyPaidUnlock(userId: string, targetProfileId: string, orderId: string) {

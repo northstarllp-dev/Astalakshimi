@@ -37,8 +37,9 @@ export class PaymentsController {
   createOrder(
     @CurrentUser() user: UserSession,
     @Body(new ZodValidationPipe(createOrderSchema)) body: { planId: string },
+    @Headers('origin') origin?: string,
   ) {
-    return this.paymentsService.createOrder(user.userId, body.planId);
+    return this.paymentsService.createOrder(user.userId, body.planId, origin);
   }
 
   @Post('verify')

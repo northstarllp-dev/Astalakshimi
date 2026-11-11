@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Post, UseGuards, BadRequestException } from '@nestjs/common';
+import { Body, Controller, Get, Post, UseGuards, BadRequestException, Headers } from '@nestjs/common';
 import { ContactsService } from './contacts.service';
 import { JwtAuthGuard } from '../common/guards/auth.guard';
 import { AllowUnverified } from '../common/decorators/allow-unverified.decorator';
@@ -35,8 +35,9 @@ export class ContactsController {
   createPaidOrder(
     @CurrentUser() user: UserSession,
     @Body('targetProfileId', UuidValidationPipe) targetProfileId: string,
+    @Headers('origin') origin?: string,
   ) {
-    return this.contactsService.createPaidUnlockOrder(user.userId, targetProfileId);
+    return this.contactsService.createPaidUnlockOrder(user.userId, targetProfileId, origin);
   }
 
   @Post('unlock/verify')

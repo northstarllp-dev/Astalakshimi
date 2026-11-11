@@ -85,7 +85,24 @@ export class PaymentsService {
     return { slug: row.slug, hasRow: true };
   }
 
-  async createOrder(userId: string, planIdentifier: string) {
+  /**
+   * Pick the site the member is actually browsing so the payment gateway can
+   * send them back to the same origin. A cross-origin return loses the
+   * host-only auth cookies and looks like a logout.
+   */
+  private resolveFrontendUrl(origin?: string | null): string {
+    const configured = this.configService.get<string>('app.frontendUrl') || 'http://localhost:3000';
+    const candidate = origin?.trim().replace(/\/+$/, '');
+    if (candidate) {
+      const allowed = (this.configService.get<string[]>('app.corsOrigins') || []).map((value) =>
+        value.trim().replace(/\/+$/, ''),
+      );
+      if (allowed.includes(candidate)) return candidate;
+    }
+    return configured.replace(/\/+$/, '');
+  }
+
+  async createOrder(userId: string, planIdentifier: string, origin?: string | null) {
     const [profile] = await this.db
       .select()
       .from(profiles)
@@ -125,7 +142,7 @@ export class PaymentsService {
 
     const [owner] = await this.db.select().from(users).where(eq(users.id, userId)).limit(1);
     const merchantOrderId = this.generateOrderId(profile.id);
-    const frontendUrl = this.configService.get<string>('app.frontendUrl') || 'http://localhost:3000';
+    const frontendUrl = this.resolveFrontendUrl(origin);
     const redirectUrl = `${frontendUrl}/checkout/return?orderId=${encodeURIComponent(merchantOrderId)}`;
     const pay = await this.payOrder({
       merchantOrderId,
@@ -180,6 +197,7 @@ export class PaymentsService {
       return {
         success: false,
         status: applied.state,
+        outcome: applied.outcome,
         message: applied.outcome === 'failed' ? 'Payment failed' : 'Payment pending',
       };
     }
@@ -459,7 +477,7 @@ export class PaymentsService {
     }));
   }
 
-  async createContactUnlockOrder(userId: string, targetProfileId: string) {
+  async createContactUnlockOrder(userId: string, targetProfileId: string, origin?: string | null) {
     const [profile] = await this.db.select().from(profiles).where(eq(profiles.userId, userId)).limit(1);
     if (!profile) throw new NotFoundException('Profile not found');
     if (profile.id === targetProfileId) {
@@ -492,7 +510,7 @@ export class PaymentsService {
     this.assertPayableAmount(amountPaise);
     const [owner] = await this.db.select().from(users).where(eq(users.id, userId)).limit(1);
     const merchantOrderId = this.generateOrderId(profile.id);
-    const frontendUrl = this.configService.get<string>('app.frontendUrl') || 'http://localhost:3000';
+    const frontendUrl = this.resolveFrontendUrl(origin);
     const redirectUrl =
       `${frontendUrl}/checkout/return?orderId=${encodeURIComponent(merchantOrderId)}` +
       `&targetProfileId=${encodeURIComponent(targetProfileId)}`;
