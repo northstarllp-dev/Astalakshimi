@@ -13,6 +13,7 @@ import {
   useShortlistQuery,
 } from "@/hooks/queries"
 import { apiClient } from "@/lib/api-client"
+import { notifyMatchFound } from "@/components/ui/app-toast"
 import { cn, getMediaUrl } from "@/lib/utils"
 import {
   Ban,
@@ -776,6 +777,8 @@ function InterestsPageInner() {
   const handleAccept = async (profileId: string) => {
     try {
       await apiClient.interests.accept(profileId)
+      const matchedName = received.find((item) => item.profileId === profileId)?.profile?.fullName
+      notifyMatchFound(matchedName)
       invalidate()
     } catch (e: any) {
       alert(e?.message || "Failed to accept interest")

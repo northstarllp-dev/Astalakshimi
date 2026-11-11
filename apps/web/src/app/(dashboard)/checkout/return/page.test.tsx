@@ -55,6 +55,21 @@ describe("checkout return", () => {
     expect(sessionStorage.getItem("astalakshimi.phonepeCheckout")).toBeNull()
     expect(screen.queryByText("Payment failed")).not.toBeInTheDocument()
   })
+
+  it("saves the upgraded plan notice so the plans page confirms the upgrade", async () => {
+    verifyOrder.mockResolvedValue({
+      success: true,
+      planName: "Gold",
+      planSlug: "gold",
+      status: "COMPLETED",
+    })
+    render(<CheckoutReturnPage />)
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("/plans"))
+    expect(JSON.parse(sessionStorage.getItem("astalakshimi.planUpgraded") || "{}")).toEqual({
+      planName: "Gold",
+      planSlug: "gold",
+    })
+  })
   it("uses the stored order when the return query has no order id", async () => {
     search = ""
     sessionStorage.setItem(

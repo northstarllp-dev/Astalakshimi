@@ -48,6 +48,33 @@ export const PLAN_STORAGE_KEY = "astalakshimi.plan"
 export const SUBSCRIPTION_STORAGE_KEY = "astalakshimi.subscription"
 export const INVOICES_STORAGE_KEY = "astalakshimi.invoices"
 export const REFERRAL_STORAGE_KEY = "astalakshimi.referral"
+export const PLAN_UPGRADE_NOTICE_KEY = "astalakshimi.planUpgraded"
+
+export type PlanUpgradeNotice = {
+  planName?: string
+  planSlug?: string
+}
+
+export function savePlanUpgradeNotice(notice: PlanUpgradeNotice): void {
+  if (typeof window === "undefined") return
+  try {
+    sessionStorage.setItem(PLAN_UPGRADE_NOTICE_KEY, JSON.stringify(notice))
+  } catch {
+    // Ignore storage quota / privacy mode errors
+  }
+}
+
+export function consumePlanUpgradeNotice(): PlanUpgradeNotice | null {
+  if (typeof window === "undefined") return null
+  try {
+    const raw = sessionStorage.getItem(PLAN_UPGRADE_NOTICE_KEY)
+    if (!raw) return null
+    sessionStorage.removeItem(PLAN_UPGRADE_NOTICE_KEY)
+    return JSON.parse(raw) as PlanUpgradeNotice
+  } catch {
+    return null
+  }
+}
 
 export const CURRENT_PLAN_ID: PlanId = "free"
 export const RENEWAL_WINDOW_DAYS = 7

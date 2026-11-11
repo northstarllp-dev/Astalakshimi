@@ -4,7 +4,8 @@ import { useRouter, useSearchParams } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import * as React from "react"
 import Link from "next/link"
-import { getPlanById, type PlanId } from "@/lib/plans"
+import { getPlanById, savePlanUpgradeNotice, type PlanId } from "@/lib/plans"
+import { showSuccessToast } from "@/components/ui/app-toast"
 import { ArrowLeft, CheckCircle2, Lock } from "lucide-react"
 import { queryKeys } from "@/hooks/queries"
 import { useQueryClient } from "@tanstack/react-query"
@@ -57,6 +58,19 @@ function CheckoutInner() {
     await queryClient.invalidateQueries({ queryKey: queryKeys.contactUsage })
     await queryClient.invalidateQueries({ queryKey: queryKeys.interestUsage })
     await queryClient.invalidateQueries({ queryKey: queryKeys.unlockedContacts })
+    if (planId === "extra_contact") {
+      showSuccessToast({
+        title: "Contact unlocked!",
+        description: "The member's contact details are now available.",
+      })
+    } else {
+      savePlanUpgradeNotice({ planName: plan.name, planSlug: plan.id })
+      showSuccessToast({
+        title: "Plan upgraded successfully!",
+        description: `Your plan has been successfully upgraded to ${plan.name}.`,
+        variant: "plan",
+      })
+    }
     setPaying(false)
     setDone(true)
     window.setTimeout(() => {
@@ -73,20 +87,14 @@ function CheckoutInner() {
     setPaying(true)
 
     try {
-      if (isPaidPlan) {
-        let order: any;
-        if (plan.id === "extra_contact") {
-          const targetId = params.get("targetProfileId");
-          if (!targetId) throw new Error("Missing target profile ID.");
-          order = await apiClient.contacts.createPaidOrder(targetId);
-        } else {
-          order = await apiClient.payments.createOrder(plan.id);
-        }
+      if (plan.id === "extra_contact") {
+        const targetId = params.get("targetProfileId")
+        if (!targetId) throw new Error("Missing target profile ID.")
+        const order = await apiClient.contacts.createPaidOrder(targetId)
 
         if (!order.redirectUrl) {
           throw new Error("Payment could not be started.")
         }
-        const targetId = params.get("targetProfileId")
         sessionStorage.setItem(
           "astalakshimi.phonepeCheckout",
           JSON.stringify({
@@ -105,7 +113,24 @@ function CheckoutInner() {
         return
       }
 
-      throw new Error("Could not activate this plan. Please try again.")
+      if (order.redirectUrl) {
+        const targetId = params.get("targetProfileId")
+        sessionStorage.setItem(
+          "astalakshimi.phonepeCheckout",
+          JSON.stringify({
+            orderId: order.orderId,
+            targetProfileId: targetId,
+          }),
+        )
+        window.location.assign(order.redirectUrl)
+        return
+      }
+
+      throw new Error(
+        isPaidPlan
+          ? "Payment could not be started."
+          : "Could not activate this plan. Please try again.",
+      )
     } catch (err: any) {
       console.error("Payment error:", err)
       setError(err?.message || "Payment processing failed. Please try again.")
@@ -162,7 +187,9 @@ function CheckoutInner() {
               <CheckCircle2 className="mx-auto h-10 w-10 text-emerald-600" />
               <p className="mt-3 font-serif text-2xl font-bold">Payment successful</p>
               <p className="mt-1 text-sm text-emerald-800/80">
-                {plan.name} is active. Returning to plans…
+                {planId === "extra_contact"
+                  ? `${plan.name} is active. Returning to profile…`
+                  : `Your plan has been successfully upgraded to ${plan.name}. Returning to plans…`}
               </p>
             </div>
           ) : (

@@ -182,6 +182,18 @@ export class PaymentsService {
   async verifyOrder(userId: string, orderId: string) {
     const payment = await this.loadOwnedPayment(userId, orderId);
     if (payment.status === 'captured') {
+      if (payment.planId) {
+        const [plan] = await this.db.select().from(plans).where(eq(plans.id, payment.planId)).limit(1);
+        if (plan) {
+          return {
+            success: true,
+            planName: plan.name,
+            planSlug: plan.slug,
+            status: 'COMPLETED',
+            message: 'Payment already processed',
+          };
+        }
+      }
       return { success: true, message: 'Payment already processed' };
     }
     if (payment.targetProfileId && !payment.planId) {

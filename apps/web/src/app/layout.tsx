@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next"
 import { Cormorant_Garamond, Mukta, Tiro_Tamil } from "next/font/google"
 import { QueryProvider } from "@/providers/query-provider"
+import { AppToaster } from "@/components/ui/app-toast"
 import "./globals.css"
 
 const mukta = Mukta({
@@ -60,7 +61,10 @@ export default function RootLayout({
       className={`${mukta.variable} ${cormorant.variable} ${tiroTamil.variable}`}
     >
       <body className="kolam-surface antialiased min-h-dvh bg-background text-foreground">
-        <QueryProvider>{children}</QueryProvider>
+        <QueryProvider>
+          <AppToaster />
+          {children}
+        </QueryProvider>
       </body>
     </html>
   )

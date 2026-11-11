@@ -5,13 +5,14 @@ import { Badge } from "@/components/ui/badge"
 import * as React from "react"
 import Link from "next/link"
 import { Button } from "@/components/ui/button"
-import { getPlanById, MEMBERSHIP_PLANS, PLAN_FEATURE_MATRIX, CURRENT_PLAN_ID, isSilverLaunchOfferActive, featureCell, computeAddonPrice, DURATION_ADDONS, PLAN_IDS, type PlanId } from "@/lib/plans"
+import { getPlanById, MEMBERSHIP_PLANS, PLAN_FEATURE_MATRIX, CURRENT_PLAN_ID, isSilverLaunchOfferActive, featureCell, computeAddonPrice, DURATION_ADDONS, PLAN_IDS, consumePlanUpgradeNotice, type PlanId, type PlanUpgradeNotice } from "@/lib/plans"
 import { PlanCompare } from "@/components/plans/plan-compare"
 import { CurrentPlanStatusCard } from "@/components/dashboard/current-plan-status-card"
 import { planSelectSchema } from "@/lib/validation"
 import { useProfileQuery, useSubscriptionQuery, useInvoicesQuery, useContactUsageQuery, useInterestUsageQuery } from "@/hooks/queries"
 import {
   Check,
+  CheckCircle2,
   Crown,
   Lock,
   Sparkles,
@@ -38,6 +39,12 @@ export default function PlansPage() {
   }, [sub])
 
   const [selectedCompare, setSelectedCompare] = React.useState<PlanId>("silver")
+  const [upgradeNotice, setUpgradeNotice] = React.useState<PlanUpgradeNotice | null>(null)
+
+  React.useEffect(() => {
+    const notice = consumePlanUpgradeNotice()
+    if (notice) setUpgradeNotice(notice)
+  }, [])
 
   React.useEffect(() => {
     const nextBetter = getNextBetterPlan(currentPlanId)
@@ -80,6 +87,37 @@ export default function PlansPage() {
           </Badge>
         )}
       </div>
+
+      {upgradeNotice && (
+        <div
+          role="status"
+          className="flex items-start justify-between gap-3 rounded-2xl border border-emerald-300 bg-emerald-50 p-4 text-emerald-950 shadow-xs"
+        >
+          <div className="flex items-start gap-3">
+            <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-white">
+              <CheckCircle2 className="h-4 w-4" aria-hidden />
+            </span>
+            <div>
+              <p className="font-serif text-lg font-bold leading-snug">
+                Plan upgraded successfully!
+              </p>
+              <p className="mt-0.5 text-xs text-emerald-900/80 sm:text-sm">
+                {upgradeNotice.planName
+                  ? `Your plan has been successfully upgraded to ${upgradeNotice.planName}. All new benefits are now active.`
+                  : "Your plan has been successfully upgraded. All new benefits are now active."}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setUpgradeNotice(null)}
+            aria-label="Dismiss upgrade confirmation"
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-emerald-800/70 hover:bg-emerald-100 hover:text-emerald-950"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      )}
 
       <CurrentPlanStatusCard onUpgrade={scrollToCompare} />
 

@@ -17,6 +17,7 @@ import {
 } from "@/hooks/queries"
 
 import { apiClient } from "@/lib/api-client"
+import { notifyMatchFound } from "@/components/ui/app-toast"
 import { cn, getMediaUrl } from "@/lib/utils"
 import { shouldShowMessageTimestamp } from "@/lib/chat-utils"
 import { ChatMessageBubble } from "@/components/chat/chat-message-bubble"
@@ -133,6 +134,7 @@ function InboxPageInner() {
       // Step 1: Call PATCH /api/interactions/{id}/accept
       await apiClient.interests.accept(interestIdOrProfileId)
       setJustAcceptedId(interestIdOrProfileId)
+      notifyMatchFound(profileName)
       
       // Step 2: Invalidate cache so DB records sync
       invalidate()

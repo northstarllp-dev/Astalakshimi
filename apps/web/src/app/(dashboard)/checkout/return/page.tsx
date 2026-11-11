@@ -8,6 +8,8 @@ import { AlertCircle, CheckCircle2, Clock, Loader2, SearchX } from "lucide-react
 import { Button } from "@/components/ui/button"
 import { queryKeys } from "@/hooks/queries"
 import { apiClient } from "@/lib/api-client"
+import { getPlanById, savePlanUpgradeNotice } from "@/lib/plans"
+import { showSuccessToast } from "@/components/ui/app-toast"
 
 type Outcome = "checking" | "succeeded" | "pending" | "failed" | "unknown" | "missing"
 
@@ -54,6 +56,25 @@ function ReturnInner() {
         await queryClient.invalidateQueries({ queryKey: queryKeys.interestUsage })
         await queryClient.invalidateQueries({ queryKey: queryKeys.unlockedContacts })
         sessionStorage.removeItem("astalakshimi.phonepeCheckout")
+        if (targetProfileId) {
+          showSuccessToast({
+            title: "Contact unlocked!",
+            description: "The member's contact details are now available.",
+          })
+        } else {
+          const planSlug = "planSlug" in result ? result.planSlug : undefined
+          const planName =
+            ("planName" in result ? result.planName : undefined) ||
+            (planSlug ? getPlanById(planSlug)?.name : undefined)
+          savePlanUpgradeNotice({ planName, planSlug })
+          showSuccessToast({
+            title: "Plan upgraded successfully!",
+            description: planName
+              ? `Your plan has been successfully upgraded to ${planName}.`
+              : "Your plan has been successfully upgraded.",
+            variant: "plan",
+          })
+        }
         setOutcome("succeeded")
         router.replace(targetProfileId ? `/profiles/${targetProfileId}` : "/plans")
         return
@@ -99,9 +120,13 @@ function ReturnInner() {
         {outcome === "succeeded" && (
           <>
             <CheckCircle2 className="mx-auto h-9 w-9 text-emerald-600" aria-hidden />
-            <h1 className="mt-4 font-serif text-2xl font-bold">Payment successful</h1>
+            <h1 className="mt-4 font-serif text-2xl font-bold">
+              {targetProfileId ? "Payment successful" : "Plan upgraded successfully!"}
+            </h1>
             <p className="mt-2 text-sm text-muted-foreground">
-              Your {targetProfileId ? "contact unlock" : "plan"} is now active.
+              {targetProfileId
+                ? "Your contact unlock is now active."
+                : "Your plan has been successfully upgraded and is now active."}
             </p>
           </>
         )}

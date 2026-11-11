@@ -13,6 +13,7 @@ import {
   useInvalidateInterests,
 } from "@/hooks/queries"
 import { apiClient } from "@/lib/api-client"
+import { notifyMatchFound } from "@/components/ui/app-toast"
 import { interestQuotaHint, isInterestQuotaError, isInterestQuotaExhausted } from "@/lib/interest-quota"
 import { cn } from "@/lib/utils"
 import { Bookmark } from "lucide-react"
@@ -55,6 +56,7 @@ export function ProfileActionBar({ profileId }: { profileId: string }) {
     setErrorMsg(null)
     try {
       await apiClient.interests.accept(profileId)
+      notifyMatchFound()
       invalidateInterests()
     } catch (err: any) {
       setErrorMsg(err?.message || "Failed to accept interest.")

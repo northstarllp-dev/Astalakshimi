@@ -15,6 +15,7 @@ vi.mock("@/hooks/queries", () => ({
   useInterestsQuery: () => ({ data: { sent: [], received: [], mutual: [] } }),
   useInterestUsageQuery: (...args: unknown[]) => useInterestUsageQuery(...args),
   useSendInterestMutation: () => ({ mutate, isPending: false }),
+  useAcceptInterestMutation: () => ({ mutate: vi.fn(), isPending: false }),
 }))
 
 describe("ConnectButton interest quota", () => {

@@ -4,6 +4,7 @@ import * as React from "react"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import {
+  useAcceptInterestMutation,
   useInterestUsageQuery,
   useInterestsQuery,
   useSendInterestMutation,
@@ -42,11 +43,22 @@ export function ConnectButton({
   const { data: interests } = useInterestsQuery()
   const { data: usage } = useInterestUsageQuery()
   const connectMutation = useSendInterestMutation()
+  const acceptMutation = useAcceptInterestMutation()
 
   const status = getConnectStatus(profileId, interests, { justSent })
   const sending = isSending || connectMutation.isPending
+  const accepting = isAccepting || acceptMutation.isPending
   const quotaExhausted = isInterestQuotaExhausted(usage)
   const quotaTitle = quotaExhausted ? interestQuotaHint(usage) : undefined
+
+  const handleAccept = () => {
+    if (disabled || accepting) return
+    if (onAccept) {
+      onAccept()
+      return
+    }
+    acceptMutation.mutate(profileId)
+  }
 
   const handleConnect = () => {
     if (disabled) return
@@ -79,10 +91,10 @@ export function ConnectButton({
       <Button
         size={size}
         className={cn("bg-primary text-white", className)}
-        disabled={isAccepting}
-        onClick={onAccept}
+        disabled={accepting || disabled}
+        onClick={handleAccept}
       >
-        {isAccepting ? (
+        {accepting ? (
           <>
             <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin sm:mr-2 sm:h-4 sm:w-4" />
             Accepting...

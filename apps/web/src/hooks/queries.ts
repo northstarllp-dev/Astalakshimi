@@ -5,6 +5,7 @@ import { loadProfile, saveProfile, emptySignupData, DEMO_REJECTION_REASON, forma
 import { apiClient, isVerificationPendingError } from "@/lib/api-client"
 import { formatHeightFromCm, parseHeightToCm, weightToKg, formatWeightFromKg } from "@/lib/input-units"
 import { resolveChildrenFields } from "@/lib/identity-fields"
+import { notifyConnectionSent, notifyMatchFound } from "@/components/ui/app-toast"
 export const queryKeys = {
   profile: ["profile"] as const,
   paid: ["membership", "paid"] as const,
@@ -955,7 +956,12 @@ export function useSendInterestMutation() {
       // escalate beyond the mutation error state (avoids noisy overlays).
       if (isVerificationPendingError(err)) return
     },
-    onSuccess: () => {
+    onSuccess: (data: any) => {
+      if (data?.isMutual || data?.status === "accepted") {
+        notifyMatchFound()
+      } else {
+        notifyConnectionSent()
+      }
       void queryClient.invalidateQueries({ queryKey: queryKeys.interests })
       void queryClient.invalidateQueries({ queryKey: queryKeys.interestUsage })
       void queryClient.invalidateQueries({ queryKey: queryKeys.notifications })
@@ -971,6 +977,7 @@ export function useAcceptInterestMutation() {
       return apiClient.interests.accept(idOrProfileId);
     },
     onSuccess: () => {
+      notifyMatchFound()
       void queryClient.invalidateQueries({ queryKey: queryKeys.interests })
       void queryClient.invalidateQueries({ queryKey: queryKeys.notifications })
       void queryClient.invalidateQueries({ queryKey: ["activity"] })
