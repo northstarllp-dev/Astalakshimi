@@ -44,8 +44,8 @@ export function HeroFreeSearchCountdown({ className }: { className?: string }) {
         className
       )}
     >
-      <span className="font-semibold">Free Silver plan</span>
-      {" till 11 Feb 2027 · "}
+      <span className="font-semibold">Launch Celebration: Silver plan is FREE</span>
+      {" till Feb 11, 2027 · "}
       <span suppressHydrationWarning className="tabular-nums">
         {left.days}d {left.hours}h {left.minutes}m left
       </span>

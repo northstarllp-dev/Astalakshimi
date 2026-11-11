@@ -91,6 +91,11 @@ export default function LandingPage() {
               <p className="text-sm text-white/75 leading-relaxed">
                 Every community. Every mother tongue. Trusted by families nationwide.
               </p>
+              <div className="pt-2">
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-secondary/50 bg-[#2a1008]/90 px-3 py-1 text-[11px] font-semibold text-secondary shadow-md">
+                  ✦ Launch offer: Silver plan is FREE till Feb 11
+                </span>
+              </div>
             </div>
           </div>
 
@@ -144,6 +149,11 @@ export default function LandingPage() {
               <p className="text-base leading-relaxed text-white/80 drop-shadow max-w-md">
                 Pan-India matchmaking for every community and mother tongue  with verified photos and screened profiles.
               </p>
+
+              <div className="inline-flex items-center gap-2 rounded-full border border-secondary/50 bg-[#2a1008]/85 px-4 py-1.5 text-xs font-semibold text-secondary shadow-lg backdrop-blur-sm">
+                <span>✦</span>
+                <span>Celebrating our launch — Silver plan is FREE for all till Feb 11</span>
+              </div>
             </div>
 
             {/* Right: Register card */}
@@ -227,7 +237,8 @@ export default function LandingPage() {
             <p className="mt-5 max-w-md rounded-xl border border-secondary/30 bg-secondary/10 px-3 py-2 text-xs leading-relaxed text-foreground/80">
               Why pay premium rates on big portals? Astalakshimi memberships start from{" "}
               <span className="font-semibold text-primary">₹300</span> — with our{" "}
-              <span className="font-semibold text-primary">Silver plan free till 11 Feb 2027</span>.
+              <span className="font-semibold text-primary">Silver plan free till 11 Feb 2027</span>{" "}
+              to celebrate our launch.
             </p>
 
             <div className="mt-9">
@@ -281,6 +292,10 @@ export default function LandingPage() {
             </div>
             <p className="mt-4 text-sm text-white/50">
               Free · Silver · Gold · Platinum · Diamond
+            </p>
+            <p className="mx-auto mt-4 inline-flex items-center gap-2 rounded-full border border-secondary/40 bg-secondary/10 px-4 py-1.5 text-xs font-medium text-[#e8c84a]">
+              <span>✦</span>
+              <span>Launch Celebration: Silver plan is FREE for all members till Feb 11</span>
             </p>
           </div>
 
