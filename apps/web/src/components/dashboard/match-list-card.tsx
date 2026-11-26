@@ -20,7 +20,7 @@ import {
   Users,
   X,
 } from "lucide-react"
-import { displayHeight, formatHeightFromCm } from "@/lib/input-units"
+import { formatHeightCm } from "@/lib/input-units"
 import { ConnectButton } from "@/components/profile/connect-button"
 import { PlanCrownBadge } from "@/components/profile/plan-crown-badge"
 import { LockedPhoto } from "@/components/profile/locked-photo"
@@ -218,7 +218,7 @@ export function MatchListCard({
     match.profileFor?.toLowerCase() === "sister"
 
   const desktopHeight =
-    match.heightCm && match.heightCm > 0 ? formatHeightFromCm(match.heightCm) : displayHeight(match.height)
+    match.heightCm && match.heightCm > 0 ? formatHeightCm(match.heightCm) : formatHeightCm(match.height)
   const profileCreatedBy = PROFILE_CREATED_BY[match.profileFor as string] ?? ""
   const aboutSnippet = String(match.aboutMe || match.about || "").trim()
   const religionCommunity = [match.religion, formattedCommunity].filter(Boolean).join(" · ")

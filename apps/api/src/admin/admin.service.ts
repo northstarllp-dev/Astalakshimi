@@ -703,12 +703,12 @@ export class AdminService {
     const cmLabel = trimmed.match(/^(\d{2,3})\s*cm$/i);
     if (cmLabel) {
       const n = parseInt(cmLabel[1], 10);
-      return n >= 120 && n <= 230 ? n : null;
+      return n >= 120 && n <= 220 ? n : null;
     }
 
     if (/^\d{2,3}$/.test(trimmed)) {
       const n = parseInt(trimmed, 10);
-      return n >= 120 && n <= 230 ? n : null;
+      return n >= 120 && n <= 220 ? n : null;
     }
 
     const ftIn = trimmed.match(/^(\d)\s*['′]\s*(\d{1,2})/);
@@ -717,14 +717,14 @@ export class AdminService {
       const inches = parseInt(ftIn[2], 10);
       if (inches > 11) return null;
       const cm = Math.round(feet * 30.48 + inches * 2.54);
-      return cm >= 120 && cm <= 230 ? cm : null;
+      return cm >= 120 && cm <= 220 ? cm : null;
     }
 
     // Last resort: bare parseInt on strings like "160 cm extra" — only if in range.
     const bare = parseInt(trimmed, 10);
-    if (!Number.isNaN(bare) && bare >= 120 && bare <= 230) return bare;
+    if (!Number.isNaN(bare) && bare >= 120 && bare <= 220) return bare;
 
-    return gender === 'Male' ? 172 : 160;
+    return null;
   }
 
   async deleteProfile(profileId: string) {

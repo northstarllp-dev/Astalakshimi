@@ -859,7 +859,7 @@ function Step2Identity({
         {/* Location */}
         <div className="space-y-2">
           <Label htmlFor="city">
-            {p}Current city
+            {p}Current city / village
             <span className="ml-0.5 text-destructive" aria-hidden="true">
               *
             </span>
@@ -871,7 +871,7 @@ function Step2Identity({
             onCityChange={({ city, state, citySlug }) =>
               updateData({ city, state, citySlug: citySlug ?? "" })
             }
-            placeholder="Search city…"
+            placeholder="Search city or village…"
           />
           {errors.city && <p className="text-xs text-destructive">{errors.city.message}</p>}
         </div>
@@ -1392,11 +1392,24 @@ function Step6Preferences({
 
         {/* Minimum education */}
         <div className="space-y-2">
-          <Label>Minimum education</Label>
+          <div className="flex items-center justify-between">
+            <Label>Minimum education</Label>
+            {data.prefMinEducation ? (
+              <button
+                type="button"
+                onClick={() => updateData({ prefMinEducation: "" })}
+                className="text-xs font-medium text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+              >
+                Clear
+              </button>
+            ) : null}
+          </div>
           <SearchableSelect
             value={data.prefMinEducation || undefined}
-            onValueChange={(value) => updateData({ prefMinEducation: value })}
-            options={[...EDUCATION_LEVELS]}
+            onValueChange={(value) =>
+              updateData({ prefMinEducation: value === "Any" ? "" : value })
+            }
+            options={["Any", ...EDUCATION_LEVELS]}
             placeholder="No preference"
             searchPlaceholder="Search education…"
             allowCustom={false}
@@ -1410,11 +1423,11 @@ function Step6Preferences({
           <CityMultiSelect
             values={data.prefLocations ?? []}
             onValuesChange={(values) => updateData({ prefLocations: values })}
-            placeholder="Search cities…"
+            placeholder="No preference"
             ariaLabel="Preferred locations"
           />
           <p className="text-xs text-muted-foreground">
-            Same city list as your profile. Leave empty so location does not affect ranking.
+            Leave as &ldquo;No preference&rdquo; or choose &ldquo;Any location&rdquo; so location does not affect ranking.
           </p>
         </div>
 

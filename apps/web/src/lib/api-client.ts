@@ -657,6 +657,21 @@ class ApiClient {
         body: JSON.stringify({ status, rejectionReason }),
       }),
   };
+
+  locations = {
+    search: (q: string, country = 'IN') =>
+      this.request<{
+        results: Array<{
+          name: string;
+          state: string;
+          country: string;
+          slug?: string;
+          label: string;
+          type?: string;
+          source: 'catalog' | 'osm';
+        }>;
+      }>(`/locations/search?q=${encodeURIComponent(q)}&country=${encodeURIComponent(country)}`),
+  };
 }
 
 export const apiClient = new ApiClient(API_BASE_URL);

@@ -78,7 +78,11 @@ export const signupStep2Schema = z
     }
     const heightCm = parseHeightToCm(value.height)
     if (!heightCm) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, message: "Enter a valid height.", path: ["height"] })
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Enter a valid height between 120 and 220 cm.",
+        path: ["height"],
+      })
     }
     if (maritalAsksChildren(value.maritalStatus)) {
       if (value.hasChildren === undefined) {
@@ -127,8 +131,8 @@ export const signupStepPreferencesSchema = z
     prefMinEducation: z.string().optional(),
     prefAcceptableIncomes: z.array(z.string()).optional(),
     prefLocations: z.array(z.string()).optional(),
-    prefHeightMinCm: optionalInt(120, 230),
-    prefHeightMaxCm: optionalInt(120, 230),
+    prefHeightMinCm: optionalInt(120, 220),
+    prefHeightMaxCm: optionalInt(120, 220),
   })
   .superRefine((value, ctx) => {
     if (value.prefAgeMin === undefined) {
@@ -216,8 +220,8 @@ export const profileEditSchema = z
     aboutMe: z.string().max(1000, "Keep this under 1000 characters."),
     prefAgeMin: z.number().int().min(18).max(80).optional(),
     prefAgeMax: z.number().int().min(18).max(80).optional(),
-    prefHeightMinCm: optionalInt(120, 230),
-    prefHeightMaxCm: optionalInt(120, 230),
+    prefHeightMinCm: optionalInt(120, 220),
+    prefHeightMaxCm: optionalInt(120, 220),
     brothersCount: z.number().int().min(0).max(5),
     sistersCount: z.number().int().min(0).max(5),
   })
@@ -244,6 +248,14 @@ export const profileEditSchema = z
     const age = dobAge(value.dobDay, value.dobMonth, value.dobYear, value.gender)
     if (!age.ok) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, message: age.message, path: ["dobYear"] })
+    }
+    const rawHeight = (value as { height?: string }).height
+    if (rawHeight !== undefined && rawHeight.trim() !== "" && !parseHeightToCm(rawHeight)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Enter a valid height between 120 and 220 cm.",
+        path: ["height"],
+      })
     }
     if (maritalAsksChildren(value.maritalStatus)) {
       const hasChildren = (value as { hasChildren?: boolean }).hasChildren
@@ -374,8 +386,8 @@ export const adminCreateProfileSchema = z
     planId: z.string().optional(),
     prefAgeMin: z.number().int().min(18).max(80),
     prefAgeMax: z.number().int().min(18).max(80),
-    prefHeightMinCm: optionalInt(120, 230),
-    prefHeightMaxCm: optionalInt(120, 230),
+    prefHeightMinCm: optionalInt(120, 220),
+    prefHeightMaxCm: optionalInt(120, 220),
     prefMaritalStatuses: z.array(z.string()).min(1, "Select preferred marital statuses."),
     prefReligions: z.array(z.string()).min(1, "Select preferred religions."),
     prefCastes: z.array(z.string()).optional(),
@@ -390,7 +402,11 @@ export const adminCreateProfileSchema = z
     }
     const heightCm = parseHeightToCm(value.height)
     if (!heightCm) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, message: "Enter a valid height.", path: ["height"] })
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Enter a valid height between 120 and 220 cm.",
+        path: ["height"],
+      })
     }
     if (maritalAsksChildren(value.maritalStatus)) {
       if (value.hasChildren === undefined) {

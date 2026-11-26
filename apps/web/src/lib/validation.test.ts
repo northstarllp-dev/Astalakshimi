@@ -110,8 +110,11 @@ describe("signupStep2Schema", () => {
     const r = signupStep2Schema.safeParse({ ...base, dobYear: "2010" })
     expect(r.success).toBe(false)
   })
-  it("rejects invalid height", () => {
+  it("rejects invalid height and out-of-range values like 225 cm", () => {
     expect(signupStep2Schema.safeParse({ ...base, height: "abc" }).success).toBe(false)
+    expect(signupStep2Schema.safeParse({ ...base, height: "119" }).success).toBe(false)
+    expect(signupStep2Schema.safeParse({ ...base, height: "225" }).success).toBe(false)
+    expect(signupStep2Schema.safeParse({ ...base, height: "170" }).success).toBe(true)
   })
   it("requires children fields when Divorced", () => {
     const r = signupStep2Schema.safeParse({ ...base, maritalStatus: "Divorced" })
@@ -309,6 +312,11 @@ describe("profileEditSchema", () => {
   })
   it("allows empty phone", () => {
     expect(profileEditSchema.safeParse({ ...base, phone: "" }).success).toBe(true)
+  })
+  it("rejects out-of-range height like 225 cm", () => {
+    expect(profileEditSchema.safeParse({ ...base, height: "225" }).success).toBe(false)
+    expect(profileEditSchema.safeParse({ ...base, height: "115" }).success).toBe(false)
+    expect(profileEditSchema.safeParse({ ...base, height: "175" }).success).toBe(true)
   })
   it("rejects invalid phone", () => {
     expect(profileEditSchema.safeParse({ ...base, phone: "123" }).success).toBe(false)

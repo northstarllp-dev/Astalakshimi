@@ -14,6 +14,11 @@ import {
   optionalEmploymentStatusSchema,
   maritalAsksChildren,
   resolveChildrenFields,
+  resolveHeightCm,
+  feetInchesToCm,
+  sanitizePrefMinEducation,
+  sanitizePrefLocations,
+  updateProfileSchema,
   MARITAL_STATUSES_WITH_CHILDREN,
 } from "./profile"
 
@@ -98,7 +103,17 @@ describe("optional enum preprocessors", () => {
     expect(optionalEducationLevelSchema.safeParse("").success).toBe(true)
     expect(optionalEducationLevelSchema.safeParse(null).success).toBe(true)
     expect(optionalEducationLevelSchema.safeParse("Bachelors").success).toBe(true)
+    expect(optionalEducationLevelSchema.safeParse("Professional").success).toBe(true)
+    expect(optionalEducationLevelSchema.safeParse("Chartered Accountancy").success).toBe(false)
     expect(optionalEducationLevelSchema.safeParse("PhD").success).toBe(false)
+  })
+  it("updateProfileSchema accepts Professional + Chartered Accountancy degree", () => {
+    expect(
+      updateProfileSchema.safeParse({
+        educationLevel: "Professional",
+        degree: "Chartered Accountancy",
+      }).success,
+    ).toBe(true)
   })
   it("optionalEmploymentStatusSchema turns empty/null into undefined", () => {
     expect(optionalEmploymentStatusSchema.safeParse("").success).toBe(true)
@@ -159,5 +174,50 @@ describe("resolveChildrenFields", () => {
     expect(
       resolveChildrenFields({ maritalStatus: "Widowed", hasChildren: true, childrenCount: 2 }).childrenLivingWithMe,
     ).toBeNull()
+  })
+})
+
+describe("height validation and conversion", () => {
+  it("converts feet and inches to rounded integer cm", () => {
+    expect(feetInchesToCm(5, 7)).toBe(170)
+    expect(feetInchesToCm(5, 11)).toBe(180)
+  })
+
+  it("resolves heightCm and heightFeet/heightInches within 120-220 cm", () => {
+    expect(resolveHeightCm({ heightCm: 170 })).toBe(170)
+    expect(resolveHeightCm({ heightFeet: 5, heightInches: 7 })).toBe(170)
+    expect(resolveHeightCm({ heightCm: 120 })).toBe(120)
+    expect(resolveHeightCm({ heightCm: 220 })).toBe(220)
+  })
+
+  it("rejects 225 cm and out-of-range values", () => {
+    expect(resolveHeightCm({ heightCm: 225 })).toBeNull()
+    expect(resolveHeightCm({ heightCm: 119 })).toBeNull()
+    expect(resolveHeightCm({ heightCm: 170.5 })).toBeNull()
+    expect(resolveHeightCm({ heightFeet: 7, heightInches: 6 })).toBeNull()
+  })
+
+  it("updateProfileSchema rejects 225 cm and accepts 120-220 cm", () => {
+    expect(updateProfileSchema.safeParse({ heightCm: 225 }).success).toBe(false)
+    expect(updateProfileSchema.safeParse({ heightCm: 119 }).success).toBe(false)
+    expect(updateProfileSchema.safeParse({ heightCm: 220 }).success).toBe(true)
+    expect(updateProfileSchema.safeParse({ heightCm: 120 }).success).toBe(true)
+    expect(updateProfileSchema.safeParse({ heightFeet: 5, heightInches: 7 }).success).toBe(true)
+    expect(updateProfileSchema.safeParse({ heightFeet: 7, heightInches: 6 }).success).toBe(false)
+  })
+})
+
+describe("preference Any sanitization", () => {
+  it("never keeps Any as prefMinEducation or prefLocations", () => {
+    expect(sanitizePrefMinEducation("Any")).toBeNull()
+    expect(sanitizePrefMinEducation("No preference")).toBeNull()
+    expect(sanitizePrefMinEducation("Bachelors")).toBe("Bachelors")
+    expect(sanitizePrefLocations(["Any", "Chennai", "any"])).toEqual(["Chennai"])
+    const parsed = updateProfileSchema.parse({
+      prefMinEducation: "Any",
+      prefLocations: ["Any", "Madurai"],
+    })
+    expect(parsed.prefMinEducation).toBeNull()
+    expect(parsed.prefLocations).toEqual(["Madurai"])
   })
 })

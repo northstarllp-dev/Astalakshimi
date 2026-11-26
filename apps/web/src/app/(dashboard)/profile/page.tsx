@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button"
 import * as React from "react"
 import Image from "next/image"
 import Link from "next/link"
-import { displayHeight, formatHeightFromCm } from "@/lib/input-units"
+import { displayHeight, formatHeightCm } from "@/lib/input-units"
 import { maritalAsksChildren } from "@/lib/identity-fields"
 import { getMediaUrl } from "@/lib/utils"
 import { ProfilePhotoMark } from "@/components/profile/profile-photo-mark"
@@ -497,15 +497,15 @@ export default function MyProfilePage() {
                   <h3 className="mb-4 font-serif text-lg font-bold">Partner Preferences</h3>
                   <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <GridItem label="Age range" value={data.prefAgeMin && data.prefAgeMax ? `${data.prefAgeMin} – ${data.prefAgeMax} yrs` : ""} />
-                    <GridItem label="Min height" value={data.prefHeightMinCm ? formatHeightFromCm(data.prefHeightMinCm) : ""} />
-                    <GridItem label="Max height" value={data.prefHeightMaxCm ? formatHeightFromCm(data.prefHeightMaxCm) : ""} />
+                    <GridItem label="Min height" value={data.prefHeightMinCm ? formatHeightCm(data.prefHeightMinCm) : ""} />
+                    <GridItem label="Max height" value={data.prefHeightMaxCm ? formatHeightCm(data.prefHeightMaxCm) : ""} />
                     <GridItem label="Religions" value={listValue(data.prefReligion)} />
                     <GridItem label="Marital status" value={listValue(data.prefMaritalStatuses)} />
                     <GridItem label="Communities" value={listValue(data.prefCastes)} />
                     <GridItem label="Mother tongues" value={listValue(data.prefMotherTongues)} />
-                    <GridItem label="Minimum education" value={data.prefMinEducation ?? ""} />
+                    <GridItem label="Minimum education" value={data.prefMinEducation || "No preference"} />
                     <GridItem label="Income" value={listValue(data.prefAcceptableIncomes)} />
-                    <GridItem label="Locations" value={listValue(data.prefLocations)} />
+                    <GridItem label="Locations" value={listValue(data.prefLocations) || "No preference"} />
                   </dl>
                 </div>
               </div>

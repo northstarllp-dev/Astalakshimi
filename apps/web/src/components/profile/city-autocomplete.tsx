@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { Check, ChevronsUpDown, Loader2, X } from "lucide-react"
+import { Check, ChevronsUpDown, Loader2, MapPin, Plus, X } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import {
@@ -15,8 +15,19 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { useBelowViewportScroll } from "@/components/profile/use-below-viewport-scroll"
 import { Badge } from "@/components/ui/badge"
+import { apiClient } from "@/lib/api-client"
 import { searchCities } from "@astalakshimi/reference"
 import type { CitySearchResult } from "@astalakshimi/reference"
+
+type LocationOption = {
+  name: string
+  state: string
+  country: string
+  slug?: string
+  label: string
+  type?: string
+  source: "catalog" | "osm"
+}
 
 type CityAutocompleteProps = {
   city?: string
@@ -52,16 +63,16 @@ export function CityAutocomplete({
   state = "",
   citySlug,
   onCityChange,
-  placeholder = "Search city…",
-  searchPlaceholder = "Type city name…",
-  emptyText = "No cities found in catalog. Try another spelling.",
+  placeholder = "Search city or village…",
+  searchPlaceholder = "Type city or village name…",
+  emptyText = "No matching city or village found.",
   className,
   disabled,
   stateFilter,
 }: CityAutocompleteProps) {
   const [open, setOpen] = React.useState(false)
   const [query, setQuery] = React.useState(city)
-  const [results, setResults] = React.useState<CitySearchResult[]>([])
+  const [results, setResults] = React.useState<LocationOption[]>([])
   const [loading, setLoading] = React.useState(false)
   const debouncedQuery = useDebouncedValue(query)
   const { contentRef, handleOpenChange } = useBelowViewportScroll()
@@ -75,27 +86,76 @@ export function CityAutocomplete({
     const trimmed = debouncedQuery.trim()
     if (trimmed.length < 2) {
       setResults([])
+      setLoading(false)
       return
     }
 
-    // Catalog search is local (GeoNames-backed reference package) so register
-    // and logged-out forms work without a JWT. API locations remain for server-side resolve.
-    setLoading(true)
-    try {
-      const rows = searchCities(trimmed, {
+    let cancelled = false
+
+    // Instant local catalog results first, then enrich with OpenStreetMap (villages/towns/cities).
+    const localRows: LocationOption[] = (
+      searchCities(trimmed, {
         state: stateFilter,
-        limit: 10,
-      })
-      setResults(rows || [])
-    } catch {
-      setResults([])
-    } finally {
-      setLoading(false)
+        limit: 6,
+      }) || []
+    ).map((item) => ({
+      name: item.name,
+      state: item.state,
+      country: item.country,
+      slug: item.slug,
+      label: item.label,
+      type: "city",
+      source: "catalog",
+    }))
+    setResults(localRows)
+    setLoading(true)
+
+    void (async () => {
+      try {
+        const res = await apiClient.locations.search(trimmed)
+        if (cancelled) return
+        const remote = (res?.results ?? []).filter((item) =>
+          stateFilter ? item.state.toLowerCase() === stateFilter.toLowerCase() : true,
+        )
+        const seen = new Set<string>()
+        const merged: LocationOption[] = []
+        for (const item of [...localRows, ...remote]) {
+          const key = `${item.name.trim().toLowerCase()}|${item.state.trim().toLowerCase()}`
+          if (!item.name.trim() || seen.has(key)) continue
+          seen.add(key)
+          merged.push(item)
+          if (merged.length >= 12) break
+        }
+        setResults(merged)
+      } catch {
+        // Keep local catalog results + manual entry option when offline/unreachable.
+      } finally {
+        if (!cancelled) setLoading(false)
+      }
+    })()
+
+    return () => {
+      cancelled = true
     }
   }, [debouncedQuery, open, stateFilter])
 
   const displayValue = city ? (state ? `${city}, ${state}` : city) : ""
   const trimmed = debouncedQuery.trim()
+  const hasExactMatch = results.some(
+    (item) => item.name.trim().toLowerCase() === trimmed.toLowerCase(),
+  )
+
+  const selectManual = () => {
+    if (trimmed.length < 2) return
+    onCityChange({
+      city: trimmed,
+      state: state || stateFilter || "Tamil Nadu",
+      citySlug: "",
+      country: "India",
+    })
+    setQuery(trimmed)
+    setOpen(false)
+  }
 
   return (
     <Popover
@@ -143,26 +203,38 @@ export function CityAutocomplete({
           />
           <CommandList className="min-h-0 max-h-[min(15rem,max(0px,var(--radix-popover-content-available-height,15rem)-2.75rem))] overflow-y-auto">
             <CommandEmpty>
-              <div className="py-2 text-center">
+              <div className="space-y-2 py-2 text-center">
                 <p className="text-xs text-muted-foreground">
                   {trimmed.length < 2
                     ? "Type at least 2 characters."
                     : loading
-                      ? "Searching…"
+                      ? "Searching cities & villages…"
                       : emptyText}
                 </p>
+                {trimmed.length >= 2 && !loading && (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={selectManual}
+                    className="mx-auto h-8 gap-1.5 text-xs"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    Use &ldquo;{trimmed}&rdquo; (enter manually)
+                  </Button>
+                )}
               </div>
             </CommandEmpty>
             <CommandGroup>
               {results.map((item) => (
                 <CommandItem
-                  key={`${item.slug}-${item.label}`}
+                  key={`${item.source}-${item.slug ?? item.label}`}
                   value={item.label}
                   onSelect={() => {
                     onCityChange({
                       city: item.name,
                       state: item.state,
-                      citySlug: item.slug,
+                      citySlug: item.slug ?? "",
                       country: item.country,
                     })
                     setQuery(item.name)
@@ -171,16 +243,30 @@ export function CityAutocomplete({
                 >
                   <Check
                     className={cn(
-                      "mr-2 h-4 w-4",
-                      (citySlug && item.slug === citySlug) ||
+                      "mr-2 h-4 w-4 shrink-0",
+                      (citySlug && item.slug && item.slug === citySlug) ||
                         (city === item.name && state === item.state)
                         ? "opacity-100"
                         : "opacity-0",
                     )}
                   />
-                  {item.label}
+                  <MapPin className="mr-2 h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                  <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                  {item.type && (
+                    <span className="ml-2 shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium capitalize text-muted-foreground">
+                      {item.type}
+                    </span>
+                  )}
                 </CommandItem>
               ))}
+              {trimmed.length >= 2 && !hasExactMatch && results.length > 0 && (
+                <CommandItem value={`manual-${trimmed}`} onSelect={selectManual}>
+                  <Plus className="mr-2 h-4 w-4 shrink-0 text-primary" />
+                  <span className="truncate">
+                    Use &ldquo;{trimmed}&rdquo; (enter village manually)
+                  </span>
+                </CommandItem>
+              )}
             </CommandGroup>
           </CommandList>
         </Command>
@@ -196,9 +282,9 @@ export function CityAutocomplete({
 export function CityMultiSelect({
   values,
   onValuesChange,
-  placeholder = "Search cities…",
-  searchPlaceholder = "Type a city name…",
-  emptyText = "No cities found. Try another spelling.",
+  placeholder = "No preference",
+  searchPlaceholder = "Type a city or village…",
+  emptyText = "No matching cities found. Try another spelling.",
   className,
   ariaLabel = "Preferred locations",
 }: {
@@ -289,6 +375,18 @@ export function CityMultiSelect({
                 </p>
               </CommandEmpty>
               <CommandGroup>
+                <CommandItem
+                  value="__any_location__"
+                  onSelect={() => {
+                    onValuesChange([])
+                    setOpen(false)
+                    setQuery("")
+                  }}
+                  className="font-medium"
+                >
+                  <Check className={cn("mr-2 h-4 w-4", values.length === 0 ? "opacity-100" : "opacity-0")} />
+                  Any location (No preference)
+                </CommandItem>
                 {results.map((item) => {
                   const selected = values.some((value) => value.toLowerCase() === item.name.toLowerCase())
                   return (
@@ -309,7 +407,7 @@ export function CityMultiSelect({
       </Popover>
 
       {values.length > 0 && (
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {values.map((value) => (
             <Badge key={value} variant="secondary" className="gap-1 pr-1">
               {value}
@@ -323,6 +421,13 @@ export function CityMultiSelect({
               </button>
             </Badge>
           ))}
+          <button
+            type="button"
+            onClick={() => onValuesChange([])}
+            className="text-xs font-medium text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+          >
+            Clear
+          </button>
         </div>
       )}
     </div>

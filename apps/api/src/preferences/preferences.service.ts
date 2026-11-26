@@ -3,7 +3,11 @@ import { DB_CLIENT } from '../database/database.constants';
 import type { Database } from '@astalakshimi/database';
 import { profiles, partnerPreferences } from '@astalakshimi/database';
 import { eq } from 'drizzle-orm';
-import type { PartnerPreferencesInput } from '@astalakshimi/validation';
+import {
+  sanitizePrefMinEducation,
+  sanitizePrefLocations,
+  type PartnerPreferencesInput,
+} from '@astalakshimi/validation';
 
 @Injectable()
 export class PreferencesService {
@@ -44,6 +48,9 @@ export class PreferencesService {
       throw new NotFoundException('Profile not found for this user');
     }
 
+    const cleanMinEducation = sanitizePrefMinEducation(input.prefMinEducation);
+    const cleanLocations = sanitizePrefLocations(input.prefLocations);
+
     const [updated] = await this.db
       .insert(partnerPreferences)
       .values({
@@ -56,9 +63,9 @@ export class PreferencesService {
         prefReligions: input.prefReligions,
         prefCastes: input.prefCastes,
         prefMotherTongues: input.prefMotherTongues,
-        prefMinEducation: input.prefMinEducation,
+        prefMinEducation: cleanMinEducation,
         prefAcceptableIncomes: input.prefAcceptableIncomes,
-        prefLocations: input.prefLocations,
+        prefLocations: cleanLocations,
       })
       .onConflictDoUpdate({
         target: partnerPreferences.profileId,
@@ -71,9 +78,9 @@ export class PreferencesService {
           prefReligions: input.prefReligions,
           prefCastes: input.prefCastes,
           prefMotherTongues: input.prefMotherTongues,
-          prefMinEducation: input.prefMinEducation,
+          prefMinEducation: cleanMinEducation,
           prefAcceptableIncomes: input.prefAcceptableIncomes,
-          prefLocations: input.prefLocations,
+          prefLocations: cleanLocations,
           updatedAt: new Date(),
         },
       })

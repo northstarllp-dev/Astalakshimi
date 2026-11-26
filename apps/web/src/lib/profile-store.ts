@@ -6,6 +6,7 @@ import {
   getMotherTongueLabels,
   getRelocateLabels,
 } from "@astalakshimi/reference"
+import { EDUCATION_LEVEL_VALUES } from "@astalakshimi/validation"
 
 export const DEMO_REJECTION_REASON = "Selfie does not match profile photos."
 
@@ -516,7 +517,7 @@ export const RELIGIONS = getReligionLabels()
 export const MOTHER_TONGUES = getMotherTongueLabels()
 export const FAMILY_TYPES = ["Nuclear", "Joint", "Extended"] as const
 export const FAMILY_VALUES = ["Traditional", "Moderate", "Liberal"] as const
-export const EDUCATION_LEVELS = ["Bachelors", "Masters", "Doctorate", "Diploma", "Professional", "High School"] as const
+export const EDUCATION_LEVELS = EDUCATION_LEVEL_VALUES
 export const EMPLOYMENT_STATUSES = ["Employed", "Business Owner", "Freelancer", "Not Working"] as const
 export const COMPANY_SECTORS = ["Private", "Govt", "MNC", "Startup", "Business"] as const
 export const FAMILY_STATUS = [

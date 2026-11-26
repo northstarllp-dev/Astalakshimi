@@ -9,6 +9,9 @@ import {
   maskWeightInput,
   parseHeightToCm,
   formatHeightFromCm,
+  formatHeightCm,
+  cmToFeetInches,
+  feetInchesToCm,
   displayHeight,
   heightToCm,
   weightToKg,
@@ -124,7 +127,14 @@ describe("parseHeightToCm", () => {
   })
   it("returns null for out-of-range cm", () => {
     expect(parseHeightToCm("100")).toBeNull()
+    expect(parseHeightToCm("119")).toBeNull()
+    expect(parseHeightToCm("221")).toBeNull()
+    expect(parseHeightToCm("225")).toBeNull()
     expect(parseHeightToCm("250")).toBeNull()
+  })
+  it("accepts boundary cm values 120 and 220", () => {
+    expect(parseHeightToCm("120")).toBe(120)
+    expect(parseHeightToCm("220")).toBe(220)
   })
   it("returns null when inches > 11", () => {
     expect(parseHeightToCm("5'12")).toBeNull()
@@ -140,16 +150,29 @@ describe("formatHeightFromCm", () => {
   })
 })
 
-describe("displayHeight", () => {
+describe("cmToFeetInches and feetInchesToCm", () => {
+  it("converts cm to feet and inches", () => {
+    expect(cmToFeetInches(180)).toEqual({ feet: 5, inches: 11 })
+    expect(cmToFeetInches(165)).toEqual({ feet: 5, inches: 5 })
+  })
+  it("converts feet and inches to rounded integer cm", () => {
+    expect(feetInchesToCm(5, 11)).toBe(180)
+    expect(feetInchesToCm(5, 5)).toBe(165)
+  })
+})
+
+describe("formatHeightCm and displayHeight", () => {
   it("returns empty for blank", () => {
     expect(displayHeight("")).toBe("")
     expect(displayHeight(null)).toBe("")
+    expect(formatHeightCm(null)).toBe("")
   })
-  it("converts legacy cm to feet/inches", () => {
-    expect(displayHeight("180")).toBe("5'11\"")
+  it("displays cm values consistently in centimetres", () => {
+    expect(displayHeight("180")).toBe("180 cm")
+    expect(formatHeightCm(180)).toBe("180 cm")
   })
-  it("passes through feet/inches strings", () => {
-    expect(displayHeight("5'11\"")).toBe("5'11\"")
+  it("converts feet/inches strings to centimetres", () => {
+    expect(displayHeight("5'11\"")).toBe("180 cm")
   })
 })
 

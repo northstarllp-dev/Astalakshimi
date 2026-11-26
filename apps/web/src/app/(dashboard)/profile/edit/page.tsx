@@ -615,7 +615,7 @@ export default function ProfileEditPage() {
           />
         </Field>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Height">
+          <Field label="Height" error={fieldError(errors, "height")}>
             <HeightInput value={data.height} onChange={(height) => update({ height })} />
           </Field>
           <Field label="Weight">
@@ -869,7 +869,7 @@ export default function ProfileEditPage() {
       <TabsContent value="location">
       <EditSection id="location" title="Location">
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Current city" required missing={isMissing("city")} error={fieldError(errors, "city")}>
+          <Field label="Current city / village" required missing={isMissing("city")} error={fieldError(errors, "city")}>
             <CityAutocomplete
               city={data.city}
               state={data.state}
@@ -877,12 +877,17 @@ export default function ProfileEditPage() {
               onCityChange={({ city, state, citySlug }) =>
                 update({ city, state, citySlug: citySlug ?? "" })
               }
-              placeholder="Search city…"
+              placeholder="Search city or village…"
               className={cn(isMissing("city") && invalidCls)}
             />
           </Field>
           <Field label="State">
-            <Input value={data.state} readOnly placeholder="Auto-filled from city" />
+            <Input
+              value={data.state}
+              onChange={(e) => update({ state: e.target.value })}
+              readOnly={Boolean(data.citySlug)}
+              placeholder="e.g. Tamil Nadu"
+            />
           </Field>
         </div>
         <Field label="Willing to relocate">
@@ -1052,13 +1057,25 @@ export default function ProfileEditPage() {
           />
         </Field>
         <Field label="Minimum education">
-          <SearchableSelect
-            value={data.prefMinEducation || undefined}
-            onValueChange={(v) => update({ prefMinEducation: v })}
-            options={[...EDUCATION_LEVELS]}
-            placeholder="No preference"
-            searchPlaceholder="Search education…"
-          />
+          <div className="space-y-1.5">
+            <SearchableSelect
+              value={data.prefMinEducation || undefined}
+              onValueChange={(v) => update({ prefMinEducation: v === "Any" ? "" : v })}
+              options={["Any", ...EDUCATION_LEVELS]}
+              allowCustom={false}
+              placeholder="No preference"
+              searchPlaceholder="Search education…"
+            />
+            {data.prefMinEducation ? (
+              <button
+                type="button"
+                onClick={() => update({ prefMinEducation: "" })}
+                className="text-xs font-medium text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+              >
+                Clear education preference
+              </button>
+            ) : null}
+          </div>
         </Field>
         <Field label="Preferred income">
           <MultiSelect
@@ -1073,7 +1090,7 @@ export default function ProfileEditPage() {
           <CityMultiSelect
             values={data.prefLocations || []}
             onValuesChange={(values) => update({ prefLocations: values })}
-            placeholder="Search cities…"
+            placeholder="No preference"
           />
         </Field>
       </EditSection>

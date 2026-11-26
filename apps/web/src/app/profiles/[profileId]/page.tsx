@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation"
-import { formatHeightFromCm } from "@/lib/input-units"
+import { formatHeightCm } from "@/lib/input-units"
 import { apiClient } from "@/lib/api-client"
 import { getApiBaseUrl } from "@/lib/api-config"
 import {
@@ -106,7 +106,7 @@ export default async function anyPage({ params }: { params: Promise<{ profileId:
     photos: (data.photos || []).map((p: { s3Key?: string; url?: string }) => p.s3Key || p.url || ''),
     hasHoroscope: !!data.hasHoroscope || !!data.horoscope?.horoscopeS3Key,
     blurPhoto: data.blurPhoto,
-    height: formatHeightFromCm(data.profile.heightCm),
+    height: formatHeightCm(data.profile.heightCm),
     weight: data.profile.weightKg ? `${data.profile.weightKg} kg` : "",
     complexion: data.profile.complexion ?? "",
     disability: data.profile.disability ?? "",
@@ -171,13 +171,13 @@ export default async function anyPage({ params }: { params: Promise<{ profileId:
         ? `${data.partnerPreferences.prefAgeMin} - ${data.partnerPreferences.prefAgeMax} yrs` 
         : "Not specified",
       heightRange: data.partnerPreferences?.prefHeightMinCm && data.partnerPreferences?.prefHeightMaxCm
-        ? `${formatHeightFromCm(data.partnerPreferences.prefHeightMinCm)} cm - ${formatHeightFromCm(data.partnerPreferences.prefHeightMaxCm)} cm`
+        ? `${formatHeightCm(data.partnerPreferences.prefHeightMinCm)} - ${formatHeightCm(data.partnerPreferences.prefHeightMaxCm)}`
         : "Not specified",
       maritalStatus: data.partnerPreferences?.prefMaritalStatuses?.length ? data.partnerPreferences.prefMaritalStatuses.join(", ") : "Not specified",
       religion: data.partnerPreferences?.prefReligions?.length ? data.partnerPreferences.prefReligions.join(", ") : "Not specified",
       community: data.partnerPreferences?.prefCastes?.length ? data.partnerPreferences.prefCastes.join(", ") : "Not specified",
-      education: data.partnerPreferences?.prefMinEducation || "Not specified",
-      location: data.partnerPreferences?.prefLocations?.length ? data.partnerPreferences.prefLocations.join(", ") : "Not specified"
+      education: data.partnerPreferences?.prefMinEducation || "No preference",
+      location: data.partnerPreferences?.prefLocations?.length ? data.partnerPreferences.prefLocations.join(", ") : "No preference"
     }
   }
 

@@ -17,7 +17,15 @@ export const MARITAL_STATUS_VALUES = [
   'Awaiting Divorce',
 ] as const;
 export const maritalStatusSchema = z.enum(MARITAL_STATUS_VALUES);
-export const educationLevelSchema = z.enum(['Bachelors', 'Masters', 'Doctorate', 'Diploma', 'Professional', 'High School']);
+export const EDUCATION_LEVEL_VALUES = [
+  'Bachelors',
+  'Masters',
+  'Doctorate',
+  'Diploma',
+  'Professional',
+  'High School',
+] as const;
+export const educationLevelSchema = z.enum(EDUCATION_LEVEL_VALUES);
 export const employmentStatusSchema = z.enum(['Employed', 'Business Owner', 'Freelancer', 'Not Working']);
 export const companySectorSchema = z.enum(['Private', 'Govt', 'MNC', 'Startup', 'Business']);
 /** Accept omitted / empty string / null from forms; never pass "" to Postgres enums. */
@@ -152,6 +160,65 @@ const optionalNullableText = (max = 200) =>
     return typeof v === 'string' ? v.trim() : v;
   }, z.string().max(max).nullable().optional());
 
+const isAnySentinel = (v: string) => {
+  const normalized = v.trim().toLowerCase();
+  return normalized === '' || normalized === 'any' || normalized === 'no preference';
+};
+
+export function sanitizePrefMinEducation(v?: string | null): string | null {
+  if (v == null) return null;
+  const trimmed = String(v).trim();
+  return isAnySentinel(trimmed) ? null : trimmed;
+}
+
+export function sanitizePrefLocations(values?: string[] | null): string[] {
+  if (!Array.isArray(values)) return [];
+  return values.map((v) => String(v).trim()).filter((v) => !isAnySentinel(v));
+}
+
+const optionalPrefMinEducation = z.preprocess((v) => {
+  if (v === undefined) return undefined;
+  if (v == null || typeof v !== 'string') return null;
+  return sanitizePrefMinEducation(v);
+}, z.string().max(50).nullable().optional());
+
+const prefLocationsArray = z
+  .array(z.string())
+  .transform((arr) => sanitizePrefLocations(arr));
+
+export const MIN_HEIGHT_CM = 120;
+export const MAX_HEIGHT_CM = 220;
+
+/** Convert feet + inches to rounded integer centimetres. */
+export function feetInchesToCm(feet: number, inches = 0): number {
+  return Math.round(feet * 30.48 + inches * 2.54);
+}
+
+/** Resolve height from heightCm or heightFeet/heightInches into integer cm, or null if invalid/out of 120-220 range. */
+export function resolveHeightCm(input: {
+  heightCm?: number | null;
+  heightFeet?: number | null;
+  heightInches?: number | null;
+}): number | null | undefined {
+  if (input.heightCm !== undefined) {
+    if (input.heightCm === null) return null;
+    if (!Number.isInteger(input.heightCm) || input.heightCm < MIN_HEIGHT_CM || input.heightCm > MAX_HEIGHT_CM) {
+      return null;
+    }
+    return input.heightCm;
+  }
+  if (input.heightFeet !== undefined && input.heightFeet !== null) {
+    const inches = input.heightInches ?? 0;
+    if (!Number.isInteger(input.heightFeet) || !Number.isInteger(inches) || inches < 0 || inches > 11) {
+      return null;
+    }
+    const cm = feetInchesToCm(input.heightFeet, inches);
+    if (cm < MIN_HEIGHT_CM || cm > MAX_HEIGHT_CM) return null;
+    return cm;
+  }
+  return undefined;
+}
+
 // Step 2: Identity & Physical
 export const step2IdentitySchema = z
   .object({
@@ -171,12 +238,24 @@ export const step2IdentitySchema = z
     childrenCount: z.number().int().min(0).max(10).optional(),
     // null when Never Married / no children (see resolveChildrenFields)
     childrenLivingWithMe: z.boolean().nullable().optional(),
-    heightCm: z.number().int().min(120, 'Height must be at least 120 cm (3\'11")').max(230, 'Height must be under 230 cm (7\'6")').optional().nullable(),
+    heightCm: z.number().int().min(120, 'Height must be at least 120 cm (3\'11")').max(220, 'Height must be 220 cm or less (7\'3")').optional().nullable(),
+    heightFeet: z.number().int().min(3).max(7).optional(),
+    heightInches: z.number().int().min(0).max(11).optional(),
     aboutMe: z.string().max(1000, 'Bio cannot exceed 1000 characters').optional(),
   })
   .superRefine((data, ctx) => {
     refineDobAge(data.dobDay, data.dobMonth, data.dobYear, data.gender, ctx);
     refineChildrenFields(data, ctx);
+    if (data.heightCm === undefined && data.heightFeet !== undefined) {
+      const converted = feetInchesToCm(data.heightFeet, data.heightInches ?? 0);
+      if (converted < MIN_HEIGHT_CM || converted > MAX_HEIGHT_CM) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['heightCm'],
+          message: `Height must be between ${MIN_HEIGHT_CM} and ${MAX_HEIGHT_CM} cm`,
+        });
+      }
+    }
   });
 
 const dobPartRegex = {
@@ -346,7 +425,9 @@ export const updateProfileSchema = z
     hasChildren: z.boolean().optional(),
     childrenCount: z.number().int().min(0).max(10).optional(),
     childrenLivingWithMe: z.boolean().nullable().optional(),
-    heightCm: z.number().int().min(120).max(230).optional(),
+    heightCm: z.number().int().min(120).max(220).optional(),
+    heightFeet: z.number().int().min(3).max(7).optional(),
+    heightInches: z.number().int().min(0).max(11).optional(),
     aboutMe: z.preprocess(emptyToUndefined, z.string().max(1000).optional()),
     weightKg: z.number().int().min(30).max(200).nullable().optional(),
     complexion: z.preprocess((v) => {
@@ -425,15 +506,15 @@ export const updateProfileSchema = z
     }, z.number().int().nonnegative().nullable().optional()),
     prefAgeMin: z.number().int().min(18).max(80).optional(),
     prefAgeMax: z.number().int().min(18).max(80).optional(),
-    prefHeightMinCm: z.number().int().optional(),
-    prefHeightMaxCm: z.number().int().optional(),
+    prefHeightMinCm: z.number().int().min(120).max(220).optional(),
+    prefHeightMaxCm: z.number().int().min(120).max(220).optional(),
     prefMaritalStatuses: z.array(z.string()).optional(),
     prefReligions: z.array(z.string()).optional(),
     prefCastes: z.array(z.string()).optional(),
     prefMotherTongues: z.array(z.string()).optional(),
-    prefMinEducation: optionalNullableText(50),
+    prefMinEducation: optionalPrefMinEducation,
     prefAcceptableIncomes: z.array(z.string()).optional(),
-    prefLocations: z.array(z.string()).optional(),
+    prefLocations: prefLocationsArray.optional(),
   })
   .superRefine((data, ctx) => {
     const dobTouched =
@@ -453,6 +534,17 @@ export const updateProfileSchema = z
 
     // Children rules when marital/children fields are being patched (service merges stored marital).
     refineChildrenFields(data, ctx, { onlyWhenTouched: true });
+
+    if (data.heightCm === undefined && data.heightFeet !== undefined) {
+      const converted = feetInchesToCm(data.heightFeet, data.heightInches ?? 0);
+      if (converted < MIN_HEIGHT_CM || converted > MAX_HEIGHT_CM) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['heightCm'],
+          message: `Height must be between ${MIN_HEIGHT_CM} and ${MAX_HEIGHT_CM} cm`,
+        });
+      }
+    }
 
     // Partner-preference ranges: only validate when both ends are present.
     if (
@@ -518,15 +610,18 @@ export const completeRegistrationSchema = step2IdentitySchema
       // registration must carry real values instead of service-side defaults.
       prefAgeMin: z.number().int().min(18).max(80),
       prefAgeMax: z.number().int().min(18).max(80),
-      prefHeightMinCm: z.number().int().min(120).max(230).optional(),
-      prefHeightMaxCm: z.number().int().min(120).max(230).optional(),
+      prefHeightMinCm: z.number().int().min(120).max(220).optional(),
+      prefHeightMaxCm: z.number().int().min(120).max(220).optional(),
       prefMaritalStatuses: z.array(z.string()).min(1, 'Select at least one preferred marital status'),
       prefReligions: z.array(z.string()).min(1, 'Select at least one preferred religion'),
       prefCastes: z.array(z.string()).optional(),
       prefMotherTongues: z.array(z.string()).optional(),
-      prefMinEducation: z.string().optional(),
+      prefMinEducation: z.preprocess(
+        (v) => (typeof v === 'string' ? sanitizePrefMinEducation(v) ?? undefined : undefined),
+        z.string().max(50).optional(),
+      ),
       prefAcceptableIncomes: z.array(z.string()).optional(),
-      prefLocations: z.array(z.string()).optional(),
+      prefLocations: prefLocationsArray.optional(),
       photoS3Keys: z.array(z.string()).optional(),
       photoContentHashes: z.array(z.string().length(64)).optional(),
       photoPrivacy: z.preprocess(emptyToUndefined, photoPrivacySchema.optional()),

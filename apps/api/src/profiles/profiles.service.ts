@@ -19,7 +19,7 @@ import {
 } from '@astalakshimi/database';
 import { eq, asc, and, or, inArray, sql } from 'drizzle-orm';
 import type { CompleteRegistrationPayload, FullProfileView } from '@astalakshimi/types';
-import { resolveChildrenFields, maritalAsksChildren, PROFILE_FOR_VALUES, MARITAL_STATUS_VALUES } from '@astalakshimi/validation';
+import { resolveChildrenFields, resolveHeightCm, sanitizePrefMinEducation, sanitizePrefLocations, MIN_HEIGHT_CM, MAX_HEIGHT_CM, maritalAsksChildren, PROFILE_FOR_VALUES, MARITAL_STATUS_VALUES, EDUCATION_LEVEL_VALUES } from '@astalakshimi/validation';
 import {
   findCityBySlug,
   findCityByNameState,
@@ -113,13 +113,21 @@ export class ProfilesService {
         (input.city
           ? findCityByNameState(input.city, input.state) || findCityByNameState(input.city)
           : undefined);
-      if (!byName) {
-        throw new BadRequestException('City must be selected from the catalog');
+      if (byName) {
+        out.city = byName.label;
+        out.state = byName.state;
+        out.country = byName.country;
+        out.citySlug = byName.slug;
+      } else {
+        const customCity = this.emptyToUndef(input.city);
+        if (!customCity) {
+          throw new BadRequestException('City or village is required');
+        }
+        out.city = customCity;
+        out.state = this.emptyToUndef(input.state) || 'Tamil Nadu';
+        out.country = this.emptyToUndef(input.country) || 'India';
+        out.citySlug = null;
       }
-      out.city = byName.label;
-      out.state = byName.state;
-      out.country = byName.country;
-      out.citySlug = byName.slug;
     } else if (input.requireLocation) {
       throw new BadRequestException('City is required');
     }
@@ -138,14 +146,20 @@ export class ProfilesService {
         (input.caste
           ? findCommunityByLabel(input.caste, out.religion || input.religion)
           : undefined);
-      if (!byLabel) {
-        throw new BadRequestException('Caste / community must be selected from the catalog');
+      if (byLabel) {
+        if (out.religion && byLabel.religion !== 'Other' && byLabel.religion !== out.religion) {
+          throw new BadRequestException('Caste does not match the selected religion');
+        }
+        out.caste = byLabel.label;
+        out.communitySlug = byLabel.slug;
+      } else {
+        const customCaste = this.emptyToUndef(input.caste);
+        if (!customCaste || customCaste.length < 2) {
+          throw new BadRequestException('Caste / community must be at least 2 characters');
+        }
+        out.caste = customCaste.slice(0, 100);
+        out.communitySlug = null;
       }
-      if (out.religion && byLabel.religion !== 'Other' && byLabel.religion !== out.religion) {
-        throw new BadRequestException('Caste does not match the selected religion');
-      }
-      out.caste = byLabel.label;
-      out.communitySlug = byLabel.slug;
     } else if (input.requireCommunity) {
       throw new BadRequestException('Caste is required');
     }
@@ -270,7 +284,7 @@ export class ProfilesService {
       motherTongue: this.emptyToUndef(payload.motherTongue) || payload.motherTongue,
       educationLevel: this.optionalEnum(
         payload.educationLevel,
-        ['Bachelors', 'Masters', 'Doctorate', 'Diploma', 'High School'] as const,
+        EDUCATION_LEVEL_VALUES,
       ) ?? undefined,
       degree: this.emptyToUndef(payload.degree),
       collegeName: this.emptyToUndef(payload.collegeName),
@@ -305,8 +319,8 @@ export class ProfilesService {
       prefMotherTongues: payload.prefMotherTongues ?? [],
       prefMaritalStatuses: payload.prefMaritalStatuses ?? [],
       prefAcceptableIncomes: payload.prefAcceptableIncomes ?? [],
-      prefLocations: payload.prefLocations ?? [],
-      prefMinEducation: this.emptyToUndef(payload.prefMinEducation),
+      prefLocations: sanitizePrefLocations(payload.prefLocations),
+      prefMinEducation: sanitizePrefMinEducation(payload.prefMinEducation) ?? undefined,
       photoS3Keys: payload.photoS3Keys ?? [],
       photoPrivacy,
       verificationMethod,
@@ -446,6 +460,24 @@ export class ProfilesService {
     data.motherTongue = catalog.motherTongue!;
 
     this.assertDobAge(data.dobYear, data.dobMonth, data.dobDay, data.gender);
+
+    const rawHeightInput = payload as CompleteRegistrationPayload & {
+      heightFeet?: number;
+      heightInches?: number;
+    };
+    const resolvedHeightCm = resolveHeightCm({
+      heightCm: rawHeightInput.heightCm,
+      heightFeet: rawHeightInput.heightFeet,
+      heightInches: rawHeightInput.heightInches,
+    });
+    if (resolvedHeightCm === null) {
+      throw new BadRequestException(
+        `Height must be an integer between ${MIN_HEIGHT_CM} and ${MAX_HEIGHT_CM} cm.`,
+      );
+    }
+    if (resolvedHeightCm !== undefined) {
+      data.heightCm = resolvedHeightCm;
+    }
 
     const result = await this.db.transaction(async (tx) => {
       // 1. Format DOB as YYYY-MM-DD
@@ -961,7 +993,23 @@ export class ProfilesService {
         profilesUpdate.childrenCount = children.childrenCount;
         profilesUpdate.childrenLivingWithMe = children.childrenLivingWithMe;
       }
-      if (payload.heightCm !== undefined) profilesUpdate.heightCm = payload.heightCm;
+      const rawHeightInput = payload as Partial<CompleteRegistrationPayload> & {
+        heightFeet?: number;
+        heightInches?: number;
+      };
+      if (rawHeightInput.heightCm !== undefined || rawHeightInput.heightFeet !== undefined) {
+        const resolvedHeightCm = resolveHeightCm({
+          heightCm: rawHeightInput.heightCm,
+          heightFeet: rawHeightInput.heightFeet,
+          heightInches: rawHeightInput.heightInches,
+        });
+        if (resolvedHeightCm === null || resolvedHeightCm === undefined) {
+          throw new BadRequestException(
+            `Height must be an integer between ${MIN_HEIGHT_CM} and ${MAX_HEIGHT_CM} cm.`,
+          );
+        }
+        profilesUpdate.heightCm = resolvedHeightCm;
+      }
       if (payload.complexion !== undefined) profilesUpdate.complexion = this.emptyToNull(payload.complexion);
       if (payload.disability !== undefined) profilesUpdate.disability = this.emptyToNull(payload.disability);
       if (payload.willingToRelocate !== undefined) profilesUpdate.willingToRelocate = this.emptyToNull(payload.willingToRelocate);
@@ -1016,7 +1064,7 @@ export class ProfilesService {
       if (payload.educationLevel !== undefined) {
         profilesUpdate.educationLevel = this.optionalEnum(
           payload.educationLevel,
-          ['Bachelors', 'Masters', 'Doctorate', 'Diploma', 'High School'] as const,
+          EDUCATION_LEVEL_VALUES,
         );
       }
       if (payload.degree !== undefined) {
@@ -1215,12 +1263,14 @@ export class ProfilesService {
       if (payload.prefCastes !== undefined) partnerPreferencesUpdate.prefCastes = payload.prefCastes;
       if (payload.prefMotherTongues !== undefined) partnerPreferencesUpdate.prefMotherTongues = payload.prefMotherTongues;
       if (payload.prefMinEducation !== undefined) {
-        partnerPreferencesUpdate.prefMinEducation = this.emptyToNull(
+        partnerPreferencesUpdate.prefMinEducation = sanitizePrefMinEducation(
           payload.prefMinEducation as string | null,
         );
       }
       if (payload.prefAcceptableIncomes !== undefined) partnerPreferencesUpdate.prefAcceptableIncomes = payload.prefAcceptableIncomes;
-      if (payload.prefLocations !== undefined) partnerPreferencesUpdate.prefLocations = payload.prefLocations;
+      if (payload.prefLocations !== undefined) {
+        partnerPreferencesUpdate.prefLocations = sanitizePrefLocations(payload.prefLocations);
+      }
       if (Object.keys(partnerPreferencesUpdate).length > 0) {
         partnerPreferencesUpdate.updatedAt = new Date();
         await tx

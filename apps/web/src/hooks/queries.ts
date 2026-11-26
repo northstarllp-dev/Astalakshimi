@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useRef } from "react"
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query"
 import { loadProfile, saveProfile, emptySignupData, DEMO_REJECTION_REASON, formatSiblings, type SignupData } from "@/lib/profile-store"
 import { apiClient, isVerificationPendingError } from "@/lib/api-client"
-import { formatHeightFromCm, parseHeightToCm, weightToKg, formatWeightFromKg } from "@/lib/input-units"
+import { parseHeightToCm, weightToKg, formatWeightFromKg } from "@/lib/input-units"
 import { resolveChildrenFields } from "@/lib/identity-fields"
 import { notifyConnectionSent, notifyMatchFound } from "@/components/ui/app-toast"
 export const queryKeys = {
@@ -70,7 +70,7 @@ export function useProfileQuery() {
               dobYear: fullProfile.profile.dob.split('-')[0],
               dobMonth: fullProfile.profile.dob.split('-')[1],
               dobDay: fullProfile.profile.dob.split('-')[2],
-              height: formatHeightFromCm(fullProfile.profile.heightCm),
+              height: fullProfile.profile.heightCm ? String(fullProfile.profile.heightCm) : "",
               weight: formatWeightFromKg(fullProfile.profile.weightKg),
               complexion: fullProfile.profile.complexion ?? "",
               disability: fullProfile.profile.disability ?? "",
@@ -498,7 +498,7 @@ function mapFullProfileToSignupData(
     dobYear: fullProfile.profile.dob.split("-")[0],
     dobMonth: fullProfile.profile.dob.split("-")[1],
     dobDay: fullProfile.profile.dob.split("-")[2],
-    height: formatHeightFromCm(fullProfile.profile.heightCm),
+    height: fullProfile.profile.heightCm ? String(fullProfile.profile.heightCm) : "",
     weight: formatWeightFromKg(fullProfile.profile.weightKg),
     complexion: fullProfile.profile.complexion ?? "",
     disability: fullProfile.profile.disability ?? "",

@@ -24,6 +24,7 @@ import { NotificationsModule } from './notifications/notifications.module';
 import { ChatModule } from './chat/chat.module';
 import { BlocksModule } from './blocks/blocks.module';
 import { ContactsModule } from './contacts/contacts.module';
+import { LocationsModule } from './locations/locations.module';
 import { CommonModule } from './common/common.module';
 import { EnrollmentGuard } from './common/guards/enrollment.guard';
 import { ProfileGuard } from './common/guards/profile.guard';
@@ -60,6 +61,7 @@ import { JwtAuthGuard } from './common/guards/auth.guard';
     ChatModule,
     BlocksModule,
     ContactsModule,
+    LocationsModule,
   ],
   providers: [
     // Global rate limiting (per-IP). Auth endpoints apply stricter per-route limits.

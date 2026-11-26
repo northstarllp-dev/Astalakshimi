@@ -13,7 +13,7 @@ import { PhotoGuard } from "@/components/profile/photo-guard"
 import { interestQuotaHint, isInterestQuotaExhausted } from "@/lib/interest-quota"
 import { useRouter } from "next/navigation"
 
-import { formatHeightFromCm } from "@/lib/input-units"
+import { formatHeightCm } from "@/lib/input-units"
 
 function metaLine(parts: Array<string | null | undefined>) {
   return parts.filter((p) => p && String(p).trim()).join(" · ")
@@ -53,7 +53,7 @@ export function HomeMatchRow({
 
   const photo = match.photos?.[0]
   const isHidden = match.blurPhoto || !photo
-  const height = match.height || formatHeightFromCm(match.heightCm)
+  const height = formatHeightCm(match.heightCm || match.height)
   const profession = match.profession || match.occupation
   const education = match.degree || match.education || match.educationLevel
   const community = metaLine([match.religion, match.caste, match.motherTongue])

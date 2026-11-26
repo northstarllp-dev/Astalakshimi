@@ -45,7 +45,6 @@ export function CommunityFields({
   const communityOptions = React.useMemo(() => {
     const list = getCommunityLabelsForReligion(religion)
     if (caste && !list.includes(caste)) {
-      // Legacy / out-of-catalog value: show for display but user must re-pick from catalog to save cleanly.
       return [caste, ...list]
     }
     return list
@@ -69,7 +68,7 @@ export function CommunityFields({
         emptyText="No matching community found."
         disabled={disabled || !religion}
         className={cn(casteMissing && casteClassName)}
-        allowCustom={false}
+        allowCustom={true}
       />
 
       <div className="space-y-2">
