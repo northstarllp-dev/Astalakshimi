@@ -73,6 +73,7 @@
 
   html {
     scroll-behavior: smooth;
+    scroll-padding-top: 5.5rem;
     -webkit-text-size-adjust: 100%;
   }
 
@@ -334,4 +335,24 @@
 /* Match banner gradient */
 .match-banner {
   background: linear-gradient(135deg, #0d4f42 0%, #067647 40%, #0d4f42 100%);
+}
+
+/* Mobile virtual-keyboard UX: hide fixed bottom nav & un-stick bottom action
+   bars so they never float in the middle of the viewport above the keyboard. */
+@media (max-width: 767px) {
+  html[data-keyboard-open="true"] .mobile-bottom-nav {
+    display: none !important;
+  }
+
+  html[data-keyboard-open="true"] .mobile-sticky-bar {
+    position: static !important;
+    bottom: auto !important;
+  }
+
+  /* Prevent iOS Safari auto-zoom on inputs smaller than 16px */
+  input,
+  textarea,
+  select {
+    font-size: 16px;
+  }
 }

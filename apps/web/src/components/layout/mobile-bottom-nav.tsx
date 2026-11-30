@@ -18,7 +18,7 @@ export function MobileBottomNav() {
   const pathname = usePathname()
 
   return (
-    <nav className="fixed inset-x-0 bottom-0 z-50 border-t border-border bg-background/95 backdrop-blur-xl md:hidden safe-bottom">
+    <nav className="mobile-bottom-nav fixed inset-x-0 bottom-0 z-50 border-t border-border bg-background/95 backdrop-blur-xl md:hidden safe-bottom">
       <ul className="mx-auto grid max-w-lg grid-cols-5 px-0.5 pt-1">
         {items.map((item: any) => {
           const active = item.match(pathname)

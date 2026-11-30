@@ -16,8 +16,6 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { useBelowViewportScroll } from "@/components/profile/use-below-viewport-scroll"
 import { Badge } from "@/components/ui/badge"
 import { apiClient } from "@/lib/api-client"
-import { searchCities } from "@astalakshimi/reference"
-import type { CitySearchResult } from "@astalakshimi/reference"
 
 type LocationOption = {
   name: string
@@ -26,7 +24,7 @@ type LocationOption = {
   slug?: string
   label: string
   type?: string
-  source: "catalog" | "osm"
+  source: "osm" | "manual"
 }
 
 type CityAutocompleteProps = {
@@ -91,44 +89,31 @@ export function CityAutocomplete({
     }
 
     let cancelled = false
-
-    // Instant local catalog results first, then enrich with OpenStreetMap (villages/towns/cities).
-    const localRows: LocationOption[] = (
-      searchCities(trimmed, {
-        state: stateFilter,
-        limit: 6,
-      }) || []
-    ).map((item) => ({
-      name: item.name,
-      state: item.state,
-      country: item.country,
-      slug: item.slug,
-      label: item.label,
-      type: "city",
-      source: "catalog",
-    }))
-    setResults(localRows)
     setLoading(true)
 
     void (async () => {
       try {
         const res = await apiClient.locations.search(trimmed)
         if (cancelled) return
-        const remote = (res?.results ?? []).filter((item) =>
-          stateFilter ? item.state.toLowerCase() === stateFilter.toLowerCase() : true,
-        )
+        const remote: LocationOption[] = (res?.results ?? [])
+          .filter((item) =>
+            stateFilter ? item.state.toLowerCase() === stateFilter.toLowerCase() : true,
+          )
+          .map((item) => ({ ...item, source: "osm" as const }))
+
         const seen = new Set<string>()
-        const merged: LocationOption[] = []
-        for (const item of [...localRows, ...remote]) {
+        const deduped: LocationOption[] = []
+        for (const item of remote) {
           const key = `${item.name.trim().toLowerCase()}|${item.state.trim().toLowerCase()}`
           if (!item.name.trim() || seen.has(key)) continue
           seen.add(key)
-          merged.push(item)
-          if (merged.length >= 12) break
+          deduped.push(item)
+          if (deduped.length >= 12) break
         }
-        setResults(merged)
+        setResults(deduped)
       } catch {
-        // Keep local catalog results + manual entry option when offline/unreachable.
+        // Allow manual entry when API is unreachable.
+        if (!cancelled) setResults([])
       } finally {
         if (!cancelled) setLoading(false)
       }
@@ -201,7 +186,7 @@ export function CityAutocomplete({
             value={query}
             onValueChange={setQuery}
           />
-          <CommandList className="min-h-0 max-h-[min(15rem,max(0px,var(--radix-popover-content-available-height,15rem)-2.75rem))] overflow-y-auto">
+          <CommandList className="min-h-0 max-h-[min(15rem,var(--vv-popover-max-h,15rem),max(0px,var(--radix-popover-content-available-height,15rem)-2.75rem))] overflow-y-auto">
             <CommandEmpty>
               <div className="space-y-2 py-2 text-center">
                 <p className="text-xs text-muted-foreground">
@@ -298,7 +283,7 @@ export function CityMultiSelect({
 }) {
   const [open, setOpen] = React.useState(false)
   const [query, setQuery] = React.useState("")
-  const [results, setResults] = React.useState<CitySearchResult[]>([])
+  const [results, setResults] = React.useState<LocationOption[]>([])
   const [loading, setLoading] = React.useState(false)
   const debouncedQuery = useDebouncedValue(query)
   const { contentRef, handleOpenChange } = useBelowViewportScroll()
@@ -308,15 +293,40 @@ export function CityMultiSelect({
     const trimmed = debouncedQuery.trim()
     if (trimmed.length < 2) {
       setResults([])
+      setLoading(false)
       return
     }
+
+    let cancelled = false
     setLoading(true)
-    try {
-      setResults(searchCities(trimmed, { limit: 10 }) || [])
-    } catch {
-      setResults([])
-    } finally {
-      setLoading(false)
+
+    void (async () => {
+      try {
+        const res = await apiClient.locations.search(trimmed)
+        if (cancelled) return
+        const remote: LocationOption[] = (res?.results ?? []).map((item) => ({
+          ...item,
+          source: "osm" as const,
+        }))
+        const seen = new Set<string>()
+        const deduped: LocationOption[] = []
+        for (const item of remote) {
+          const key = `${item.name.trim().toLowerCase()}|${item.state.trim().toLowerCase()}`
+          if (!item.name.trim() || seen.has(key)) continue
+          seen.add(key)
+          deduped.push(item)
+          if (deduped.length >= 12) break
+        }
+        setResults(deduped)
+      } catch {
+        if (!cancelled) setResults([])
+      } finally {
+        if (!cancelled) setLoading(false)
+      }
+    })()
+
+    return () => {
+      cancelled = true
     }
   }, [debouncedQuery, open])
 
@@ -368,7 +378,7 @@ export function CityMultiSelect({
         >
           <Command shouldFilter={false}>
             <CommandInput placeholder={searchPlaceholder} value={query} onValueChange={setQuery} />
-            <CommandList className="min-h-0 max-h-[min(15rem,max(0px,var(--radix-popover-content-available-height,15rem)-2.75rem))] overflow-y-auto">
+            <CommandList className="min-h-0 max-h-[min(15rem,var(--vv-popover-max-h,15rem),max(0px,var(--radix-popover-content-available-height,15rem)-2.75rem))] overflow-y-auto">
               <CommandEmpty>
                 <p className="py-2 text-center text-xs text-muted-foreground">
                   {trimmed.length < 2 ? "Type at least 2 characters." : loading ? "Searching…" : emptyText}
@@ -391,15 +401,37 @@ export function CityMultiSelect({
                   const selected = values.some((value) => value.toLowerCase() === item.name.toLowerCase())
                   return (
                     <CommandItem
-                      key={item.slug}
+                      key={`${item.source}-${item.slug ?? item.label}`}
                       value={item.label}
                       onSelect={() => toggle(item.name)}
                     >
                       <Check className={cn("mr-2 h-4 w-4", selected ? "opacity-100" : "opacity-0")} />
-                      {item.label}
+                      <MapPin className="mr-2 h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                      <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                      {item.type && (
+                        <span className="ml-2 shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium capitalize text-muted-foreground">
+                          {item.type}
+                        </span>
+                      )}
                     </CommandItem>
                   )
                 })}
+                {trimmed.length >= 2 && !loading && results.length > 0 && !results.some(
+                  (item) => item.name.trim().toLowerCase() === trimmed.toLowerCase(),
+                ) && (
+                  <CommandItem
+                    value={`manual-multi-${trimmed}`}
+                    onSelect={() => {
+                      toggle(trimmed)
+                      setQuery("")
+                    }}
+                  >
+                    <Plus className="mr-2 h-4 w-4 shrink-0 text-primary" />
+                    <span className="truncate">
+                      Use &ldquo;{trimmed}&rdquo; (enter manually)
+                    </span>
+                  </CommandItem>
+                )}
               </CommandGroup>
             </CommandList>
           </Command>

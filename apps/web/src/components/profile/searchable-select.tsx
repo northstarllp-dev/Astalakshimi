@@ -113,7 +113,7 @@ export function SearchableSelect({
             value={search}
             onValueChange={setSearch}
           />
-          <CommandList className="min-h-0 max-h-[min(15rem,max(0px,var(--radix-popover-content-available-height,15rem)-2.75rem))] overflow-y-auto">
+          <CommandList className="min-h-0 max-h-[min(15rem,var(--vv-popover-max-h,15rem),max(0px,var(--radix-popover-content-available-height,15rem)-2.75rem))] overflow-y-auto">
             <CommandEmpty>
               <div className="py-2 text-center">
                 <p className="text-xs text-muted-foreground">{emptyText}</p>

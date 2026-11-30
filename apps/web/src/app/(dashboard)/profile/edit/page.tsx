@@ -1390,7 +1390,7 @@ export default function ProfileEditPage() {
       </EditSection>
       </TabsContent>
 
-      <div className="sticky bottom-20 z-20 flex gap-3 bg-background/90 py-3 backdrop-blur md:static md:bottom-auto md:col-start-2 md:bg-transparent md:py-0">
+      <div className="mobile-sticky-bar sticky bottom-20 z-20 flex gap-3 bg-background/90 py-3 backdrop-blur md:static md:bottom-auto md:col-start-2 md:bg-transparent md:py-0">
         <Button variant="outline" className="h-11 flex-1" onClick={() => router.push("/profile")}>
           Cancel
         </Button>

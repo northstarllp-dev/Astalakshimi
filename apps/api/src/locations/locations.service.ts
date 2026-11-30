@@ -1,5 +1,4 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { searchCities } from '@astalakshimi/reference';
 
 export interface LocationSuggestion {
   name: string;
@@ -8,7 +7,7 @@ export interface LocationSuggestion {
   slug?: string;
   label: string;
   type?: string;
-  source: 'catalog' | 'osm';
+  source: 'osm';
 }
 
 interface PhotonFeature {
@@ -73,25 +72,15 @@ export class LocationsService {
       return cached.data;
     }
 
-    const catalogMatches: LocationSuggestion[] = (searchCities(trimmed, { limit: 6 }) || []).map((c) => ({
-      name: c.name,
-      state: c.state,
-      country: c.country,
-      slug: c.slug,
-      label: c.label,
-      type: 'city',
-      source: 'catalog' as const,
-    }));
-
-    let osmMatches = await this.searchPhoton(trimmed, normalizedCountry);
-    if (osmMatches.length === 0) {
-      osmMatches = await this.searchNominatim(trimmed, normalizedCountry);
+    let osmResults = await this.searchPhoton(trimmed, normalizedCountry);
+    if (osmResults.length === 0) {
+      osmResults = await this.searchNominatim(trimmed, normalizedCountry);
     }
 
     const seen = new Set<string>();
     const merged: LocationSuggestion[] = [];
 
-    for (const item of [...catalogMatches, ...osmMatches]) {
+    for (const item of osmResults) {
       const key = `${item.name.trim().toLowerCase()}|${item.state.trim().toLowerCase()}`;
       if (!item.name.trim() || seen.has(key)) continue;
       seen.add(key);

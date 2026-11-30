@@ -668,7 +668,7 @@ class ApiClient {
           slug?: string;
           label: string;
           type?: string;
-          source: 'catalog' | 'osm';
+          source: 'osm';
         }>;
       }>(`/locations/search?q=${encodeURIComponent(q)}&country=${encodeURIComponent(country)}`),
   };
