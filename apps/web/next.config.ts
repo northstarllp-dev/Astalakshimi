@@ -8,6 +8,27 @@ const nextConfig: NextConfig = {
   experimental: {
     turbopackFileSystemCacheForDev: false,
   },
+  // The service worker and manifests must revalidate on every deploy so the
+  // installed PWAs pick up the new version instead of serving a stale shell.
+  async headers() {
+    return [
+      {
+        source: "/sw.js",
+        headers: [
+          { key: "Cache-Control", value: "no-cache, no-store, must-revalidate" },
+          { key: "Service-Worker-Allowed", value: "/" },
+        ],
+      },
+      {
+        source: "/manifest.webmanifest",
+        headers: [{ key: "Cache-Control", value: "no-cache" }],
+      },
+      {
+        source: "/admin/manifest.webmanifest",
+        headers: [{ key: "Cache-Control", value: "no-cache" }],
+      },
+    ]
+  },
   images: {
     dangerouslyAllowLocalIP: true,
     minimumCacheTTL: 60 * 60 * 24 * 30, // 30 days

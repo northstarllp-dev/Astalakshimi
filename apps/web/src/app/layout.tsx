@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next"
 import { Cormorant_Garamond, Mukta, Tiro_Tamil } from "next/font/google"
 import { QueryProvider } from "@/providers/query-provider"
 import { AppToaster } from "@/components/ui/app-toast"
+import { PwaRegistration } from "@/components/pwa/pwa-registration"
 import "./globals.css"
 
 const mukta = Mukta({
@@ -31,10 +32,18 @@ export const metadata: Metadata = {
   description:
     "India's trusted matrimony for families across every community and mother tongue. Verified photos, screened profiles, and matches rooted in tradition.",
   applicationName: "Astalakshimi",
+  manifest: "/manifest.webmanifest",
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",
-    title: "Asta Admin",
+    title: "Astalakshimi",
+  },
+  icons: {
+    icon: [
+      { url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
+      { url: "/icons/icon-512.png", sizes: "512x512", type: "image/png" },
+    ],
+    apple: "/apple-touch-icon.png",
   },
   formatDetection: {
     telephone: false,
@@ -63,6 +72,7 @@ export default function RootLayout({
       <body className="kolam-surface antialiased min-h-dvh bg-background text-foreground">
         <QueryProvider>
           <AppToaster />
+          <PwaRegistration />
           {children}
         </QueryProvider>
       </body>

@@ -1,16 +1,20 @@
-"use client"
+import type { Metadata } from "next"
+import { AdminClientLayout } from "./admin-client-layout"
 
-import { AdminGate } from "@/components/admin/admin-gate"
-import { AdminShell } from "@/components/admin/admin-shell"
-import { usePathname } from "next/navigation"
+/**
+ * Admin pages link the admin PWA manifest (overriding the member manifest from
+ * the root layout) so staff install a separate "Astalakshimi Admin" app.
+ */
+export const metadata: Metadata = {
+  title: "Astalakshimi Admin",
+  manifest: "/admin/manifest.webmanifest",
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "default",
+    title: "Asta Admin",
+  },
+}
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
-  const pathname = usePathname()
-  const isLogin = pathname === "/admin/login"
-
-  return (
-    <AdminGate>
-      {isLogin ? children : <AdminShell>{children}</AdminShell>}
-    </AdminGate>
-  )
+  return <AdminClientLayout>{children}</AdminClientLayout>
 }

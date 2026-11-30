@@ -13,6 +13,7 @@ const PUBLIC_PATHS = new Set([
   "/refunds",
   "/refund-policy",
   "/support",
+  "/offline",
 ])
 
 /** Routes allowed while authenticated but before a profile exists. */
@@ -72,6 +73,6 @@ export const config = {
   // redirects, so the Node runtime is sufficient.
   runtime: "nodejs",
   matcher: [
-    "/((?!api|_next/static|_next/image|favicon.ico|icon.png|manifest.webmanifest|images/|.*\\.(?:png|jpg|jpeg|gif|webp|svg|ico|woff2?)$).*)",
+    "/((?!api|_next/static|_next/image|favicon.ico|icon.png|manifest.webmanifest|sw.js|images/|.*\\.(?:png|jpg|jpeg|gif|webp|svg|ico|woff2?)$).*)",
   ],
 }
