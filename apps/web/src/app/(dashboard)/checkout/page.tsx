@@ -32,6 +32,7 @@ function CheckoutInner() {
   const [paying, setPaying] = React.useState(false)
   const [done, setDone] = React.useState(false)
   const [error, setError] = React.useState("")
+  const [alreadyActiveMessage, setAlreadyActiveMessage] = React.useState("")
 
   if (!plan) {
     return (
@@ -107,6 +108,13 @@ function CheckoutInner() {
       }
 
       const order = await apiClient.payments.createOrder(plan.id)
+
+      // Already held (free launch offer or an active higher tier) — never charge twice.
+      if (order.alreadyActive) {
+        setPaying(false)
+        setAlreadyActiveMessage(order.message || `You already have the ${plan.name} plan.`)
+        return
+      }
 
       if (order.freeActivated) {
         await finishCheckout()
@@ -204,6 +212,15 @@ function CheckoutInner() {
               {error && (
                 <p className="mt-3 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
                   {error}
+                </p>
+              )}
+
+              {alreadyActiveMessage && (
+                <p className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-900">
+                  {alreadyActiveMessage}{" "}
+                  <Link href="/plans" className="font-semibold underline">
+                    View your plans
+                  </Link>
                 </p>
               )}
 

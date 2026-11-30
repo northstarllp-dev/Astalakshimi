@@ -260,9 +260,24 @@ describe('PaymentsService (PhonePe)', () => {
     });
 
     it('rejects a lower-tier purchase while a higher plan is active', async () => {
-      queueSelect(mockDb, [[profile], [paidPlan], [{ slug: 'gold' }]]);
+      queueSelect(mockDb, [[profile], [paidPlan], [{ slug: 'gold', paymentId: 'pay-1' }]]);
       await expect(paymentsService.createOrder('user-1', 'silver')).rejects.toThrow(ForbiddenException);
       expect(phonepe.pay).not.toHaveBeenCalled();
+    });
+
+    it('does not charge for Silver the member already holds from the launch offer', async () => {
+      queueSelect(mockDb, [[profile], [paidPlan], [{ slug: 'silver', paymentId: null }]]);
+      const result = await paymentsService.createOrder('user-1', 'silver');
+      expect(result).toMatchObject({ alreadyActive: true, planSlug: 'silver', amount: 0 });
+      expect(phonepe.pay).not.toHaveBeenCalled();
+      expect(mockDb.insert).not.toHaveBeenCalled();
+    });
+
+    it('still charges for a paid Silver subscription they bought', async () => {
+      queueSelect(mockDb, [[profile], [paidPlan], [{ slug: 'silver', paymentId: 'pay-1' }], [owner]]);
+      const result = await paymentsService.createOrder('user-1', 'silver');
+      expect(phonepe.pay).toHaveBeenCalled();
+      expect(result).toMatchObject({ orderId: expect.stringContaining('pp_') });
     });
 
     it('returns the member to the origin site they are browsing', async () => {

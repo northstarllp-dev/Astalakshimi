@@ -40,6 +40,12 @@ export class AdminController {
     return this.adminService.getStats();
   }
 
+  /** Ledger view of recent payment attempts, for triaging "payment failed" reports. */
+  @Get('payments/diagnostics')
+  getPaymentDiagnostics() {
+    return this.adminService.getPaymentDiagnostics(50);
+  }
+
   @Get('photos/pending')
   getPendingPhotos() {
     return this.adminService.getPendingPhotos();

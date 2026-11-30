@@ -67,9 +67,11 @@ export class PaymentsService {
     );
   }
 
-  private async getActiveSubscription(userId: string): Promise<{ slug: string; hasRow: boolean }> {
+  private async getActiveSubscription(
+    userId: string,
+  ): Promise<{ slug: string; hasRow: boolean; isLaunchOffer: boolean }> {
     const [row] = await this.db
-      .select({ slug: plans.slug })
+      .select({ slug: plans.slug, paymentId: subscriptions.paymentId })
       .from(subscriptions)
       .innerJoin(plans, eq(subscriptions.planId, plans.id))
       .where(
@@ -81,8 +83,10 @@ export class PaymentsService {
       )
       .orderBy(desc(subscriptions.startsAt))
       .limit(1);
-    if (!row) return { slug: 'free', hasRow: false };
-    return { slug: row.slug, hasRow: true };
+    if (!row) return { slug: 'free', hasRow: false, isLaunchOffer: false };
+    // Subscriptions with no payment are the free Silver launch grant; they must
+    // never be mistaken for a paid entitlement when pricing an upgrade.
+    return { slug: row.slug, hasRow: true, isLaunchOffer: row.paymentId === null };
   }
 
   /**
@@ -117,9 +121,22 @@ export class PaymentsService {
     if (!plan) throw new NotFoundException(`Plan '${planIdentifier}' not found`);
 
     const current = await this.getActiveSubscription(userId);
+    // A member holding the free Silver launch offer already owns Silver. Charging
+    // them ₹299 for the same tier is a no-op, so treat it as already active.
+    if (current.isLaunchOffer && plan.slug === current.slug) {
+      return {
+        alreadyActive: true,
+        planId: plan.id,
+        planSlug: plan.slug,
+        planName: plan.name,
+        amount: 0,
+        currency: 'INR',
+        message: `You already have ${plan.name} from the launch offer — no payment needed.`,
+      };
+    }
     if (isPlanDowngrade(current.slug, plan.slug)) {
       throw new ForbiddenException(
-        'Cannot switch to a lower plan while a higher plan is still active',
+        `You already have the ${current.slug} plan. Switch to a higher plan instead.`,
       );
     }
 

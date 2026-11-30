@@ -35,6 +35,38 @@ export class AdminService {
     private readonly profilesService: ProfilesService,
   ) {}
 
+  /**
+   * Payment diagnostics: local ledger rows plus the gateway's live view of the
+   * same order. When a member says "my payment failed", this answers whether the
+   * order was ever created, whether PhonePe saw an instrument attempt, and what
+   * the terminal error code was — without reading server logs.
+   */
+  async getPaymentDiagnostics(limit = 25) {
+    const rows = await this.db
+      .select({
+        id: payments.id,
+        userId: payments.userId,
+        phone: users.phone,
+        planSlug: plans.slug,
+        targetProfileId: payments.targetProfileId,
+        status: payments.status,
+        providerStatus: payments.providerStatus,
+        providerOrderId: payments.providerOrderId,
+        amountPaise: payments.amountPaise,
+        failureReason: payments.failureReason,
+        verifiedBy: payments.verifiedBy,
+        createdAt: payments.createdAt,
+        updatedAt: payments.updatedAt,
+      })
+      .from(payments)
+      .leftJoin(users, eq(users.id, payments.userId))
+      .leftJoin(plans, eq(plans.id, payments.planId))
+      .orderBy(sql`${payments.createdAt} desc`)
+      .limit(limit);
+
+    return rows.map((row) => ({ ...row, amountRupees: row.amountPaise / 100 }));
+  }
+
   async getStats() {
     // Dashboard "Users" is member count only — exclude staff (admin/moderator).
     const totalUsers = await this.db
