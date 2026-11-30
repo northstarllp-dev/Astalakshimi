@@ -499,6 +499,8 @@ class ApiClient {
         planSlug?: string;
         planName?: string;
         freeActivated?: boolean;
+        alreadyActive?: boolean;
+        message?: string;
       }>('/payments/orders', {
         method: 'POST',
         body: JSON.stringify({ planId }),
