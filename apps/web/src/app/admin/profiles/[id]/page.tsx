@@ -19,6 +19,7 @@ import {
 import { formatAdminDate, isSlaBreached } from "@/lib/admin-store"
 import { adminRejectSchema, type AdminRejectValues } from "@/lib/validation"
 import { cn } from "@/lib/utils"
+import { formatHeightCm } from "@/lib/input-units"
 import { MediaLightbox, PdfLightboxTile } from "@/components/admin/media-lightbox"
 import {
   AlertTriangle,
@@ -238,7 +239,7 @@ export default function AdminProfileReviewPage() {
       <section className="rounded-3xl border border-border bg-card p-5 shadow-sm md:p-6">
         <h2 className="font-serif text-xl font-bold">Background & Lifestyle</h2>
         <dl className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4 text-sm">
-          <Detail label="Height" value={profile.height ? `${profile.height} cm` : ""} />
+          <Detail label="Height" value={profile.height ? formatHeightCm(profile.height) : ""} />
           <Detail label="Diet" value={profile.diet} />
           <Detail label="Marital Status" value={profile.maritalStatus} />
           {profile.maritalStatus !== "Never Married" && (
@@ -279,7 +280,7 @@ export default function AdminProfileReviewPage() {
         <h2 className="font-serif text-xl font-bold">Partner Preferences</h2>
         <dl className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4 text-sm">
           <Detail label="Age" value={profile.prefAgeMin && profile.prefAgeMax ? `${profile.prefAgeMin} - ${profile.prefAgeMax} yrs` : ""} />
-          <Detail label="Height" value={profile.prefHeightMinCm && profile.prefHeightMaxCm ? `${profile.prefHeightMinCm} - ${profile.prefHeightMaxCm} cm` : ""} />
+          <Detail label="Height" value={profile.prefHeightMinCm && profile.prefHeightMaxCm ? `${formatHeightCm(profile.prefHeightMinCm)} - ${formatHeightCm(profile.prefHeightMaxCm)}` : ""} />
           <Detail label="Marital Status" value={profile.prefMaritalStatuses?.join(", ")} />
           <Detail label="Religion" value={profile.prefReligions?.join(", ")} />
           <Detail label="Community" value={profile.prefCastes?.join(", ")} />

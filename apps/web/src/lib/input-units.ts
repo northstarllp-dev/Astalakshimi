@@ -70,9 +70,24 @@ export function maskWeightInput(raw: string): string {
   return `${whole.slice(0, 3)}.${rest.join("").slice(0, 1)}`
 }
 
-export const DEFAULT_HEIGHT_CM = 165
 export const MIN_HEIGHT_CM = 120
 export const MAX_HEIGHT_CM = 220
+
+/**
+ * Inch-step dropdown options from 4'0" (122 cm) to 7'2" (218 cm) — every value
+ * is a valid backend heightCm (120–220), and every cm value is unique because
+ * consecutive inch conversions differ by 2–3 cm.
+ */
+export const HEIGHT_OPTIONS: Array<{ cm: number; label: string }> = (() => {
+  const options: Array<{ cm: number; label: string }> = []
+  for (let totalInches = 48; totalInches <= 86; totalInches++) {
+    const feet = Math.floor(totalInches / 12)
+    const inches = totalInches % 12
+    const cm = feetInchesToCm(feet, inches)
+    options.push({ cm, label: `${feet}'${inches}" (${cm} cm)` })
+  }
+  return options
+})()
 
 export function cmToFeetInches(cm: number): { feet: number; inches: number } {
   const totalInches = Math.round(cm / 2.54)
@@ -107,34 +122,32 @@ export function parseHeightToCm(raw: string | undefined | null): number | null {
   return null
 }
 
-/** Format stored cm as feet'inches" string, e.g. 180 → 5'11" */
-export function formatHeightFromCm(cm: number): string {
-  const { feet, inches } = cmToFeetInches(cm)
-  return `${feet}'${inches}"`
-}
-
-/** Format stored height consistently in centimetres, e.g. "165" or "5'5\"" → "165 cm". */
+/** Format stored height with both units, e.g. 170 → "5'7\" (170 cm)". */
 export function formatHeightCm(raw: string | number | undefined | null): string {
   if (raw == null) return ""
-  if (typeof raw === "number") {
-    return Number.isFinite(raw) && raw > 0 ? `${Math.round(raw)} cm` : ""
+  const asCm =
+    typeof raw === "number"
+      ? Number.isFinite(raw) && raw > 0
+        ? Math.round(raw)
+        : null
+      : parseHeightToCm(String(raw).trim())
+  if (asCm != null) {
+    const { feet, inches } = cmToFeetInches(asCm)
+    return `${feet}'${inches}" (${asCm} cm)`
   }
   const text = String(raw).trim()
   if (!text) return ""
-  const parsed = parseHeightToCm(text)
-  if (parsed != null) return `${parsed} cm`
   const n = parseInt(text, 10)
-  if (Number.isFinite(n) && n > 0 && /^\d+$/.test(text)) return `${n} cm`
+  if (Number.isFinite(n) && n > 0 && /^\d+$/.test(text)) {
+    const { feet, inches } = cmToFeetInches(n)
+    return `${feet}'${inches}" (${n} cm)`
+  }
   return text
 }
 
-/** Accept cm strings or feet/inches strings and display consistently in centimetres. */
+/** Accept cm strings or feet/inches strings and display consistently with both units. */
 export function displayHeight(raw: string | undefined | null): string {
   return formatHeightCm(raw)
-}
-
-export function heightToCm(raw: string): number {
-  return parseHeightToCm(raw) ?? DEFAULT_HEIGHT_CM
 }
 
 /** Parse weight display strings like "65 kg" / "140 lbs" into whole kilograms. */
@@ -151,27 +164,4 @@ export function weightToKg(raw: string | undefined | null): number | null {
 export function formatWeightFromKg(kg: number | null | undefined): string {
   if (kg == null || !Number.isFinite(kg) || kg <= 0) return ""
   return formatWeight(String(kg), "kg")
-}
-
-/**
- * Mask typed digits into feet'inches" (e.g. 511 → 5'11").
- * Pass the previous display value so backspace after the closing quote
- * deletes the last digit instead of immediately putting the quote back.
- */
-export function maskHeightInput(raw: string, previous?: string): string {
-  let digits = raw.replace(/\D/g, "").slice(0, 3)
-  const prev = previous ?? ""
-  const prevDigits = prev.replace(/\D/g, "")
-  const deletedTrailingQuote =
-    prev.endsWith('"') && !raw.endsWith('"') && digits === prevDigits && raw.length < prev.length
-  if (deletedTrailingQuote) {
-    digits = digits.slice(0, -1)
-  }
-  if (!digits) return ""
-
-  const feet = digits[0]
-  if (digits.length === 1) return feet
-
-  const inches = String(Math.min(11, parseInt(digits.slice(1), 10) || 0))
-  return `${feet}'${inches}"`
 }

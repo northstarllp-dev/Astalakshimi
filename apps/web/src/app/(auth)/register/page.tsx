@@ -43,7 +43,8 @@ import {
 import { StepHeading, StepProgress, TapCard } from "@/components/signup/shared"
 import { CityAutocomplete, CityMultiSelect } from "@/components/profile/city-autocomplete"
 import { CommunityFields } from "@/components/profile/community-fields"
-import { HeightCmInput, HeightInput } from "@/components/profile/input-with-unit"
+import { HeightRangeSelect, HeightSelect } from "@/components/profile/input-with-unit"
+
 import { ChildrenFields } from "@/components/profile/children-fields"
 import { MultiSelect } from "@/components/profile/multi-select"
 import { SearchableSelect } from "@/components/profile/searchable-select"
@@ -838,7 +839,7 @@ function Step2Identity({
               *
             </span>
           </Label>
-          <HeightInput value={data.height} onChange={(height) => updateData({ height })} />
+          <HeightSelect value={data.height} onChange={(height) => updateData({ height })} />
           {errors.height && <p className="text-xs text-destructive">{errors.height.message}</p>}
         </div>
 
@@ -1435,12 +1436,12 @@ function Step6Preferences({
         <div className="space-y-2">
           <Label>Preferred height range</Label>
           <div className="grid grid-cols-2 gap-3">
-            <HeightCmInput
+            <HeightRangeSelect
               valueCm={data.prefHeightMinCm}
               onChangeCm={(cm) => updateData({ prefHeightMinCm: cm })}
               ariaLabel="Preferred minimum height"
             />
-            <HeightCmInput
+            <HeightRangeSelect
               valueCm={data.prefHeightMaxCm}
               onChangeCm={(cm) => updateData({ prefHeightMaxCm: cm })}
               ariaLabel="Preferred maximum height"

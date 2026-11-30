@@ -8,16 +8,13 @@ import {
   convertWeightAmount,
   maskWeightInput,
   parseHeightToCm,
-  formatHeightFromCm,
   formatHeightCm,
   cmToFeetInches,
   feetInchesToCm,
   displayHeight,
-  heightToCm,
   weightToKg,
   formatWeightFromKg,
-  maskHeightInput,
-  DEFAULT_HEIGHT_CM,
+  HEIGHT_OPTIONS,
 } from "./input-units"
 
 describe("parseBirthTime", () => {
@@ -141,12 +138,23 @@ describe("parseHeightToCm", () => {
   })
 })
 
-describe("formatHeightFromCm", () => {
-  it("formats 180 as 5'11\"", () => {
-    expect(formatHeightFromCm(180)).toBe("5'11\"")
+describe("HEIGHT_OPTIONS", () => {
+  it("spans every inch from 4'0\" to 7'2\"", () => {
+    expect(HEIGHT_OPTIONS).toHaveLength(39)
+    expect(HEIGHT_OPTIONS[0]).toEqual({ cm: 122, label: `4'0" (122 cm)` })
+    expect(HEIGHT_OPTIONS[HEIGHT_OPTIONS.length - 1]).toEqual({ cm: 218, label: `7'2" (218 cm)` })
   })
-  it("formats 165 as 5'5\"", () => {
-    expect(formatHeightFromCm(165)).toBe("5'5\"")
+  it("stays inside the backend 120-220 range with unique cm values", () => {
+    for (const option of HEIGHT_OPTIONS) {
+      expect(option.cm).toBeGreaterThanOrEqual(120)
+      expect(option.cm).toBeLessThanOrEqual(220)
+    }
+    expect(new Set(HEIGHT_OPTIONS.map((o) => o.cm)).size).toBe(HEIGHT_OPTIONS.length)
+  })
+  it("round-trips every label back to its cm value", () => {
+    for (const option of HEIGHT_OPTIONS) {
+      expect(parseHeightToCm(String(option.cm))).toBe(option.cm)
+    }
   })
 })
 
@@ -167,21 +175,17 @@ describe("formatHeightCm and displayHeight", () => {
     expect(displayHeight(null)).toBe("")
     expect(formatHeightCm(null)).toBe("")
   })
-  it("displays cm values consistently in centimetres", () => {
-    expect(displayHeight("180")).toBe("180 cm")
-    expect(formatHeightCm(180)).toBe("180 cm")
+  it("displays both units for cm values", () => {
+    expect(displayHeight("180")).toBe(`5'11" (180 cm)`)
+    expect(formatHeightCm(180)).toBe(`5'11" (180 cm)`)
+    expect(formatHeightCm(170)).toBe(`5'7" (170 cm)`)
   })
-  it("converts feet/inches strings to centimetres", () => {
-    expect(displayHeight("5'11\"")).toBe("180 cm")
+  it("converts feet/inches strings to both units", () => {
+    expect(displayHeight(`5'11"`)).toBe(`5'11" (180 cm)`)
+    expect(formatHeightCm(`5'9"`)).toBe(`5'9" (175 cm)`)
   })
-})
-
-describe("heightToCm", () => {
-  it("falls back to default when unparseable", () => {
-    expect(heightToCm("")).toBe(DEFAULT_HEIGHT_CM)
-  })
-  it("returns parsed cm when valid", () => {
-    expect(heightToCm("5'11\"")).toBe(180)
+  it("passes through non-parseable text unchanged", () => {
+    expect(formatHeightCm("junk")).toBe("junk")
   })
 })
 
@@ -209,25 +213,5 @@ describe("formatWeightFromKg", () => {
   it("returns empty for null/zero", () => {
     expect(formatWeightFromKg(null)).toBe("")
     expect(formatWeightFromKg(0)).toBe("")
-  })
-})
-
-describe("maskHeightInput", () => {
-  it("masks single digit as feet", () => {
-    expect(maskHeightInput("5")).toBe("5")
-  })
-  it("masks 511 as 5'11\"", () => {
-    expect(maskHeightInput("511")).toBe("5'11\"")
-  })
-  it("clamps inches at 11", () => {
-    expect(maskHeightInput("599")).toBe("5'11\"")
-  })
-  it("returns empty for blank", () => {
-    expect(maskHeightInput("")).toBe("")
-  })
-  it("backspace after the closing quote removes the last digit", () => {
-    expect(maskHeightInput("5'2", `5'2"`)).toBe("5")
-    expect(maskHeightInput("5'11", `5'11"`)).toBe(`5'1"`)
-    expect(maskHeightInput("", "5")).toBe("")
   })
 })

@@ -27,7 +27,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { DateOfBirthPicker } from "@/components/profile/date-of-birth-picker"
-import { BirthTimeInput, HeightCmInput, HeightInput, WeightInput } from "@/components/profile/input-with-unit"
+import { BirthTimeInput, HeightRangeSelect, HeightSelect, WeightInput } from "@/components/profile/input-with-unit"
 import { EducationFields } from "@/components/profile/education-fields"
 import { OccupationSelect } from "@/components/profile/occupation-select"
 import { MultiSelect } from "@/components/profile/multi-select"
@@ -616,7 +616,7 @@ export default function ProfileEditPage() {
         </Field>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Height" error={fieldError(errors, "height")}>
-            <HeightInput value={data.height} onChange={(height) => update({ height })} />
+            <HeightSelect value={data.height} onChange={(height) => update({ height })} />
           </Field>
           <Field label="Weight">
             <WeightInput value={data.weight} onChange={(weight) => update({ weight })} />
@@ -1000,14 +1000,14 @@ export default function ProfileEditPage() {
         </div>
         <div className="grid grid-cols-2 gap-4">
           <Field label="Min height">
-            <HeightCmInput
+            <HeightRangeSelect
               valueCm={data.prefHeightMinCm}
               onChangeCm={(cm) => update({ prefHeightMinCm: cm })}
               ariaLabel="Preferred minimum height"
             />
           </Field>
           <Field label="Max height">
-            <HeightCmInput
+            <HeightRangeSelect
               valueCm={data.prefHeightMaxCm}
               onChangeCm={(cm) => update({ prefHeightMaxCm: cm })}
               ariaLabel="Preferred maximum height"
