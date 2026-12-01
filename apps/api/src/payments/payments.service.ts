@@ -1051,7 +1051,15 @@ export class PaymentsService {
         verifiedBy,
         updatedAt: new Date(),
       })
-      .where(and(eq(payments.id, paymentId), inArray(payments.status, ['created', 'authorized'])))
+      // Only 'refunded' is blocked: re-capturing it would re-enable a second
+      // refund. 'failed' stays allowed so a webhook that lands after our local
+      // expiry backstop can still fulfil a payment the member actually made.
+      .where(
+        and(
+          eq(payments.id, paymentId),
+          inArray(payments.status, ['created', 'authorized', 'failed']),
+        ),
+      )
       .returning({ id: payments.id });
     return updated.length > 0;
   }

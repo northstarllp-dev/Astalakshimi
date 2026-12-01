@@ -13,6 +13,7 @@ describe('ReconciliationService', () => {
     flagDiscrepancy: jest.Mock;
     lastStatusCheck: jest.Mock;
     syncOpenRefunds: jest.Mock;
+    expireOrder: jest.Mock;
   };
 
   const createdAt = (msAgo: number) => new Date(Date.now() - msAgo);
@@ -40,6 +41,7 @@ describe('ReconciliationService', () => {
       flagDiscrepancy: jest.fn().mockResolvedValue(undefined),
       lastStatusCheck: jest.fn().mockReturnValue(null),
       syncOpenRefunds: jest.fn().mockResolvedValue(undefined),
+      expireOrder: jest.fn().mockResolvedValue(undefined),
     };
     service = new ReconciliationService(mockDb as any, paymentsService as unknown as PaymentsService);
   });
@@ -66,11 +68,15 @@ describe('ReconciliationService', () => {
     expect(paymentsService.flagDiscrepancy).not.toHaveBeenCalled();
   });
 
-  it('stops polling after expireAfter and does not auto-refund or flag a 30 minute stall', async () => {
-    mockDb.select.mockReturnValue(selectReturning([
-      { id: 'pay-old', providerOrderId: 'pp_old', createdAt: createdAt(3_700_000) },
-    ]));
+  it('closes a stalled order locally once it passes expireAfter plus grace', async () => {
+    const stale = {
+      id: 'pay-old',
+      providerOrderId: 'pp_old',
+      createdAt: createdAt(3_700_000),
+    };
+    mockDb.select.mockReturnValue(selectReturning([stale]));
     await service.reconcilePendingOrders();
+    expect(paymentsService.expireOrder).toHaveBeenCalledWith(stale);
     expect(paymentsService.reconcileOrder).not.toHaveBeenCalled();
     expect(paymentsService.flagDiscrepancy).not.toHaveBeenCalled();
   });

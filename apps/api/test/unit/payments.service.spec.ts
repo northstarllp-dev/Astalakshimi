@@ -495,6 +495,14 @@ describe('PaymentsService (PhonePe)', () => {
       expect(sets).not.toHaveBeenCalledWith(expect.objectContaining({ status: 'captured' }));
     });
 
+    it('reports a refunded payment instead of re-capturing or re-granting it', async () => {
+      queueSelect(mockDb, [[{ ...createdPayment, status: 'refunded' }]]);
+      const result = await paymentsService.verifyOrder('user-1', 'pp_order_1');
+      expect(result).toMatchObject({ success: false, status: 'REFUNDED' });
+      expect(phonepe.getOrderStatus).not.toHaveBeenCalled();
+      expect(sets).not.toHaveBeenCalledWith(expect.objectContaining({ status: 'captured' }));
+    });
+
     it('does not grant a FAILED order', async () => {
       queueSelect(mockDb, [[createdPayment]]);
       phonepe.getOrderStatus.mockResolvedValue({
@@ -549,6 +557,22 @@ describe('PaymentsService (PhonePe)', () => {
       const result = await paymentsService.handleWebhook(Buffer.from(body), { authorization: auth });
       expect(result).toEqual({ received: true, discrepancy: false });
       expect(phonepe.getOrderStatus).toHaveBeenCalledWith('pp_order_1');
+      expect(sets).toHaveBeenCalledWith(expect.objectContaining({ status: 'captured' }));
+    });
+
+    it('re-captures a locally expired order when PhonePe reports COMPLETED late', async () => {
+      const expired = {
+        ...createdPayment,
+        status: 'failed',
+        providerMetadata: { orderId: 'OMO1', expireAt: 1 },
+      };
+      queueSelect(mockDb, [[], [expired], [goldPlan], [], []]);
+      const body = JSON.stringify({
+        event: 'checkout.order.completed',
+        payload: { originalMerchantOrderId: 'pp_order_1', state: 'COMPLETED' },
+      });
+      const result = await paymentsService.handleWebhook(Buffer.from(body), { authorization: auth });
+      expect(result).toEqual({ received: true, discrepancy: false });
       expect(sets).toHaveBeenCalledWith(expect.objectContaining({ status: 'captured' }));
     });
 

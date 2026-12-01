@@ -5,7 +5,10 @@ import type { Database } from '@astalakshimi/database';
 import { payments } from '@astalakshimi/database';
 import { and, eq } from 'drizzle-orm';
 import { PaymentsService } from './payments.service';
-import { isOrderPollDue } from './phonepe-poll';
+import { isOrderPollDue, ORDER_EXPIRE_AFTER_MS } from './phonepe-poll';
+
+/** Grace past expireAfter before a stalled order is closed locally. */
+const EXPIRY_GRACE_MS = 90_000;
 
 @Injectable()
 export class ReconciliationService {
@@ -22,10 +25,18 @@ export class ReconciliationService {
     const pending = await this.db
       .select()
       .from(payments)
-      .where(and(eq(payments.status, 'created'), eq(payments.provider, 'phonepe')));
+      .where(and(eq(payments.status, 'created'), eq(payments.provider, 'phonepe')))
+      .limit(500);
 
     const now = new Date();
     for (const payment of pending) {
+      // Backstop: an order past its lifetime can no longer complete at the
+      // gateway, so close it locally instead of selecting it forever.
+      if (now.getTime() - payment.createdAt.getTime() >= ORDER_EXPIRE_AFTER_MS + EXPIRY_GRACE_MS) {
+        await this.paymentsService.expireOrder(payment);
+        this.logger.log(`Marked expired order ${payment.providerOrderId} as failed`);
+        continue;
+      }
       if (!isOrderPollDue(payment.createdAt, this.paymentsService.lastStatusCheck(payment), now)) {
         continue;
       }
