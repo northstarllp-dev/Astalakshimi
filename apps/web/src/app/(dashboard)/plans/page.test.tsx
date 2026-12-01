@@ -30,6 +30,31 @@ describe("PlansPage", () => {
     sessionStorage.clear()
   })
 
+  it("does not offer lower plans as active choices while on Gold", () => {
+    render(<PlansPage />)
+
+    expect(screen.getByRole("button", { name: "Current plan" })).toBeDisabled()
+    expect(screen.queryByText("Start free")).not.toBeInTheDocument()
+    expect(screen.queryByText("Switch to Silver")).not.toBeInTheDocument()
+
+    const included = screen.getAllByRole("button", { name: "Included in your plan" })
+    expect(included).toHaveLength(2)
+    for (const button of included) {
+      expect(button).toBeDisabled()
+    }
+
+    expect(screen.getByRole("button", { name: "Upgrade to Platinum" })).toBeEnabled()
+    expect(screen.getByRole("button", { name: "Upgrade to Diamond" })).toBeEnabled()
+  })
+
+  it("shows Silver as free during the launch offer instead of ₹299", () => {
+    render(<PlansPage />)
+
+    expect(screen.getAllByText("Free").length).toBeGreaterThan(0)
+    expect(screen.getByText("/ till 11 Feb 2027")).toBeInTheDocument()
+    expect(screen.queryByText("₹299")).not.toBeInTheDocument()
+  })
+
   it("shows upgrade confirmation banner when returning after a successful plan switch", () => {
     sessionStorage.setItem(
       "astalakshimi.planUpgraded",

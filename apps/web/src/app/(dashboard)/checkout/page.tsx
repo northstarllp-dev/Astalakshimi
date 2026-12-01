@@ -4,7 +4,7 @@ import { useRouter, useSearchParams } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import * as React from "react"
 import Link from "next/link"
-import { getPlanById, savePlanUpgradeNotice, type PlanId } from "@/lib/plans"
+import { getPlanById, savePlanUpgradeNotice, isSilverLaunchOfferActive, type PlanId } from "@/lib/plans"
 import { showSuccessToast } from "@/components/ui/app-toast"
 import { ArrowLeft, CheckCircle2, Lock } from "lucide-react"
 import { queryKeys } from "@/hooks/queries"
@@ -15,7 +15,6 @@ function CheckoutInner() {
   const router = useRouter()
   const params = useSearchParams()
   const planId = (params.get("plan") || "gold") as PlanId | "extra_contact"
-  const isRenew = params.get("renew") === "1"
   let plan: any = getPlanById(planId as string)
   if (planId === "extra_contact") {
     plan = {
@@ -45,12 +44,15 @@ function CheckoutInner() {
     )
   }
 
+  // Silver is free during the launch offer — the backend grants it without a
+  // payment, so the checkout must never present ₹299.
+  const isSilverLaunchFree = planId === "silver" && isSilverLaunchOfferActive()
   const priced =
-    plan.priceInPaise === 0
-      ? { label: "₹0", paise: 0 }
+    plan.priceInPaise === 0 || isSilverLaunchFree
+      ? { label: "Free", paise: 0 }
       : { label: plan.price, paise: plan.priceInPaise }
   const unlocks = plan.unlocks || []
-  const isPaidPlan = plan.priceInPaise > 0
+  const isPaidPlan = plan.priceInPaise > 0 && !isSilverLaunchFree
 
   const finishCheckout = async () => {
     await queryClient.invalidateQueries({ queryKey: queryKeys.subscription })
@@ -157,9 +159,9 @@ function CheckoutInner() {
           <ArrowLeft className="h-4 w-4" />
         </Link>
         <div>
-          <h1 className="font-serif text-2xl font-bold">{isRenew ? "Renew plan" : "Upgrade checkout"}</h1>
+          <h1 className="font-serif text-2xl font-bold">{isPaidPlan ? "Upgrade checkout" : "Free plan activation"}</h1>
           <p className="text-xs text-muted-foreground">
-            {isPaidPlan ? "Complete your payment below" : "Free plan activation"}
+            {isPaidPlan ? "Complete your payment below" : "No payment needed"}
           </p>
         </div>
       </div>
@@ -171,7 +173,7 @@ function CheckoutInner() {
             <h2 className="mt-2 font-serif text-3xl font-bold">{plan.name}</h2>
             <p className="mt-1 text-sm text-muted-foreground">{plan.tagline}</p>
             <p className="mt-4 font-serif text-4xl font-bold text-primary">{priced.label}</p>
-            <p className="text-xs text-muted-foreground">/ {plan.period}</p>
+            <p className="text-xs text-muted-foreground">/ {isSilverLaunchFree ? "till 11 Feb 2027" : plan.period}</p>
           </div>
 
           <div className="rounded-2xl border border-border bg-card p-5 shadow-sm">
@@ -193,7 +195,7 @@ function CheckoutInner() {
           {done ? (
             <div className="py-8 text-center text-emerald-900">
               <CheckCircle2 className="mx-auto h-10 w-10 text-emerald-600" />
-              <p className="mt-3 font-serif text-2xl font-bold">Payment successful</p>
+              <p className="mt-3 font-serif text-2xl font-bold">{isPaidPlan ? "Payment successful" : "Plan activated"}</p>
               <p className="mt-1 text-sm text-emerald-800/80">
                 {planId === "extra_contact"
                   ? `${plan.name} is active. Returning to profile…`
@@ -227,9 +229,9 @@ function CheckoutInner() {
               <Button className="mt-5 w-full" size="lg" disabled={paying} onClick={confirm}>
                 {paying
                   ? "Processing…"
-                  : plan.priceInPaise === 0
-                    ? "Activate free plan"
-                    : `Pay ${priced.label}`}
+                  : isPaidPlan
+                    ? `Pay ${priced.label}`
+                    : "Activate free plan"}
               </Button>
               <p className="mt-3 text-center text-[11px] text-muted-foreground">
                 {isPaidPlan

@@ -40,19 +40,31 @@ describe("checkout", () => {
   })
 
   it("sends the member to the PhonePe redirect unchanged", async () => {
+    search = "plan=gold"
     createOrder.mockResolvedValue({
       orderId: "pp_order_1",
       redirectUrl: "https://mercury-uat.phonepe.com/transact/token",
     })
     render(<CheckoutPage />)
-    fireEvent.click(screen.getByRole("button", { name: "Pay ₹299" }))
+    fireEvent.click(screen.getByRole("button", { name: "Pay ₹499" }))
     await waitFor(() => expect(assign).toHaveBeenCalledWith("https://mercury-uat.phonepe.com/transact/token"))
-    expect(createOrder).toHaveBeenCalledWith("silver")
+    expect(createOrder).toHaveBeenCalledWith("gold")
     expect(JSON.parse(sessionStorage.getItem("astalakshimi.phonepeCheckout") || "{}")).toEqual({
       orderId: "pp_order_1",
       targetProfileId: null,
     })
     expect(screen.getByText("Secure payments powered by PhonePe.")).toBeInTheDocument()
+  })
+
+  it("activates Silver free during the launch offer without leaving for PhonePe", async () => {
+    createOrder.mockResolvedValue({ freeActivated: true, planSlug: "silver" })
+    render(<CheckoutPage />)
+    expect(screen.getByText("Free")).toBeInTheDocument()
+    expect(screen.queryByText("Pay ₹299")).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole("button", { name: "Activate free plan" }))
+    await waitFor(() => expect(createOrder).toHaveBeenCalledWith("silver"))
+    expect(assign).not.toHaveBeenCalled()
+    expect(await screen.findByText("Plan activated")).toBeInTheDocument()
   })
 
   it("starts a contact unlock with the target profile", async () => {
@@ -78,6 +90,6 @@ describe("checkout", () => {
     fireEvent.click(screen.getByRole("button", { name: "Activate free plan" }))
     await waitFor(() => expect(createOrder).toHaveBeenCalledWith("free"))
     expect(assign).not.toHaveBeenCalled()
-    expect(await screen.findByText("Payment successful")).toBeInTheDocument()
+    expect(await screen.findByText("Plan activated")).toBeInTheDocument()
   })
 })

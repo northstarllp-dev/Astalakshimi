@@ -79,7 +79,9 @@ export function consumePlanUpgradeNotice(): PlanUpgradeNotice | null {
 export const CURRENT_PLAN_ID: PlanId = "free"
 export const RENEWAL_WINDOW_DAYS = 7
 export const EXTRA_CONTACT_FEE = 29
-export const SILVER_LAUNCH_OFFER_END = new Date("2027-02-11T23:59:59+05:30")
+// Mirrors SILVER_LAUNCH_OFFER_END in apps/api/src/common/launch-offer.ts —
+// keep the two in sync (backend is the source of truth).
+export const SILVER_LAUNCH_OFFER_END = new Date("2027-02-11T23:59:59.999Z")
 
 export function isSilverLaunchOfferActive(now = new Date()): boolean {
   return now.getTime() < SILVER_LAUNCH_OFFER_END.getTime()

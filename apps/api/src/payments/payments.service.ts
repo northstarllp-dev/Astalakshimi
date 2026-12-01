@@ -22,8 +22,9 @@ import {
   paymentDiscrepancies,
   paymentRefunds,
 } from '@astalakshimi/database';
-import { eq, and, gt, desc, ne, inArray } from 'drizzle-orm';
-import { isPlanDowngrade } from '../entitlements/interest-window';
+import { eq, and, gt, desc, gte, isNull, inArray } from 'drizzle-orm';
+import { isPlanDowngrade, PLAN_TIER } from '../entitlements/interest-window';
+import { isSilverLaunchOfferActive } from '../common/launch-offer';
 import {
   StandardCheckoutClient,
   Env,
@@ -70,7 +71,7 @@ export class PaymentsService {
   private async getActiveSubscription(
     userId: string,
   ): Promise<{ slug: string; hasRow: boolean; isLaunchOffer: boolean }> {
-    const [row] = await this.db
+    const rows = await this.db
       .select({ slug: plans.slug, paymentId: subscriptions.paymentId })
       .from(subscriptions)
       .innerJoin(plans, eq(subscriptions.planId, plans.id))
@@ -80,13 +81,30 @@ export class PaymentsService {
           eq(subscriptions.status, 'active'),
           gt(subscriptions.expiresAt, new Date()),
         ),
-      )
-      .orderBy(desc(subscriptions.startsAt))
-      .limit(1);
-    if (!row) return { slug: 'free', hasRow: false, isLaunchOffer: false };
+      );
+    if (rows.length === 0) return { slug: 'free', hasRow: false, isLaunchOffer: false };
     // Subscriptions with no payment are the free Silver launch grant; they must
     // never be mistaken for a paid entitlement when pricing an upgrade.
-    return { slug: row.slug, hasRow: true, isLaunchOffer: row.paymentId === null };
+    const best = this.pickBestActive(rows);
+    return { slug: best.slug, hasRow: true, isLaunchOffer: best.paymentId === null };
+  }
+
+  /**
+   * A member can hold a free launch grant and a paid plan at once. The paid
+   * (or simply higher-tier) subscription is the one that matters for pricing
+   * and downgrade checks, so always pick deterministically: highest tier wins,
+   * paid beats free on a tie.
+   */
+  private pickBestActive<T extends { slug?: string; paymentId: string | null; plan?: { slug: string } }>(
+    rows: T[],
+  ): T {
+    const tierOf = (row: T): number => PLAN_TIER[(row.slug ?? row.plan?.slug) ?? ''] ?? 0;
+    return [...rows].sort((a, b) => {
+      const tierDiff = tierOf(b) - tierOf(a);
+      if (tierDiff !== 0) return tierDiff;
+      if ((a.paymentId === null) !== (b.paymentId === null)) return a.paymentId === null ? 1 : -1;
+      return 0;
+    })[0];
   }
 
   /**
@@ -140,6 +158,21 @@ export class PaymentsService {
       );
     }
 
+    // Silver is free during the launch offer, so never charge for it — grant
+    // the same subscription registration gives out. Covers members who
+    // registered before the offer or whose grant lapsed.
+    if (plan.slug === 'silver' && isSilverLaunchOfferActive() && !current.hasRow) {
+      await this.activatePlanSubscription(userId, plan);
+      return {
+        freeActivated: true,
+        planId: plan.id,
+        planSlug: plan.slug,
+        planName: plan.name,
+        amount: 0,
+        currency: 'INR',
+      };
+    }
+
     const amountPaise = plan.pricePaise;
     if (amountPaise === 0) {
       if (!current.hasRow) {
@@ -157,33 +190,73 @@ export class PaymentsService {
 
     this.assertPayableAmount(amountPaise);
 
+    // Idempotency: a double-click or quick retry reuses the open order instead
+    // of creating a second gateway order and double-charging the member.
+    const reusable = await this.findReusableOpenOrder({
+      userId,
+      planId: plan.id,
+      targetProfileId: null,
+    });
+    if (reusable) {
+      return {
+        orderId: reusable.payment.providerOrderId,
+        redirectUrl: reusable.redirectUrl,
+        amount: amountPaise,
+        currency: 'INR',
+        planId: plan.id,
+        planSlug: plan.slug,
+        planName: plan.name,
+      };
+    }
+
     const [owner] = await this.db.select().from(users).where(eq(users.id, userId)).limit(1);
     const merchantOrderId = this.generateOrderId(profile.id);
     const frontendUrl = this.resolveFrontendUrl(origin);
     const redirectUrl = `${frontendUrl}/checkout/return?orderId=${encodeURIComponent(merchantOrderId)}`;
-    const pay = await this.payOrder({
-      merchantOrderId,
-      amountPaise,
-      redirectUrl,
-      message: 'Astalakshimi plan',
-      phone: this.optionalPhone(owner?.phone),
-      meta: { udf1: userId, udf2: plan.id, udf4: 'plan' },
-    });
 
-    await this.db.insert(payments).values({
-      userId,
-      planId: plan.id,
-      amountPaise,
-      currency: 'INR',
-      provider: 'phonepe',
-      providerOrderId: merchantOrderId,
-      providerStatus: 'PENDING',
-      providerMetadata: {
-        orderId: pay.orderId,
-        expireAt: pay.expireAt,
-      },
-      status: 'created',
-    });
+    // Persist before calling PhonePe so a crash between the two can never leave
+    // a live provider order with no local record.
+    const [inserted] = await this.db
+      .insert(payments)
+      .values({
+        userId,
+        planId: plan.id,
+        amountPaise,
+        currency: 'INR',
+        provider: 'phonepe',
+        providerOrderId: merchantOrderId,
+        providerStatus: 'PENDING',
+        providerMetadata: {},
+        status: 'created',
+      })
+      .returning({ id: payments.id });
+
+    let pay: { orderId: string; state: string; expireAt: number; redirectUrl: string };
+    try {
+      pay = await this.payOrder({
+        merchantOrderId,
+        amountPaise,
+        redirectUrl,
+        message: 'Astalakshimi plan',
+        phone: this.optionalPhone(owner?.phone),
+        meta: { udf1: userId, udf2: plan.id, udf4: 'plan' },
+      });
+    } catch (err) {
+      await this.markOrderFailed(inserted.id, err);
+      throw err;
+    }
+
+    await this.db
+      .update(payments)
+      .set({
+        providerMetadata: {
+          orderId: pay.orderId,
+          expireAt: pay.expireAt,
+          redirectUrl: pay.redirectUrl,
+        },
+        updatedAt: new Date(),
+      })
+      .where(eq(payments.id, inserted.id));
 
     return {
       orderId: merchantOrderId,
@@ -212,6 +285,13 @@ export class PaymentsService {
         }
       }
       return { success: true, message: 'Payment already processed' };
+    }
+    if (payment.status === 'refunded') {
+      return {
+        success: false,
+        status: 'REFUNDED',
+        message: 'This payment was refunded',
+      };
     }
     if (payment.targetProfileId && !payment.planId) {
       throw new BadRequestException('Payment order is a contact unlock');
@@ -321,6 +401,12 @@ export class PaymentsService {
     if (!payment.providerOrderId) {
       return { pending: true, status: 'missing_order_id' };
     }
+    const providerOrderId = this.metadata(payment).orderId;
+    if (typeof providerOrderId !== 'string' || !providerOrderId) {
+      // The provider order was never created (a crash between the local insert
+      // and the pay call). Polling PhonePe would only produce not-found noise.
+      return { pending: true, status: 'provider_order_pending' };
+    }
     await this.stampStatusCheck(payment);
     const status = await this.fetchOrderStatus(payment.providerOrderId);
     const applied = await this.applyOrderStatus(payment, status, 'reconciliation');
@@ -371,11 +457,25 @@ export class PaymentsService {
     if (payment.status === 'refunded') {
       throw new BadRequestException('Payment is already refunded');
     }
-    if (input.refundAmountPaise < 100 || input.refundAmountPaise > payment.amountPaise) {
+    if (input.refundAmountPaise < 100) {
       throw new BadRequestException('Invalid refund amount');
     }
     if (!payment.providerOrderId) {
       throw new BadRequestException('Payment has no provider order');
+    }
+
+    const priorRefunds = await this.db
+      .select({ status: paymentRefunds.refundStatus, amount: paymentRefunds.refundAmountPaise })
+      .from(paymentRefunds)
+      .where(eq(paymentRefunds.paymentId, payment.id));
+    const alreadyCompleted = priorRefunds
+      .filter((refund) => refund.status === 'COMPLETED')
+      .reduce((sum, refund) => sum + refund.amount, 0);
+    const refundableRemaining = payment.amountPaise - alreadyCompleted;
+    if (input.refundAmountPaise > refundableRemaining) {
+      throw new BadRequestException(
+        `Only ₹${(refundableRemaining / 100).toFixed(2)} of this payment is still refundable`,
+      );
     }
 
     const [open] = await this.db
@@ -430,10 +530,11 @@ export class PaymentsService {
   }
 
   async getUserSubscription(userId: string) {
-    const activeSub = await this.db
+    const activeRows = await this.db
       .select({
         id: subscriptions.id,
         planId: subscriptions.planId,
+        paymentId: subscriptions.paymentId,
         status: subscriptions.status,
         startsAt: subscriptions.startsAt,
         expiresAt: subscriptions.expiresAt,
@@ -447,10 +548,9 @@ export class PaymentsService {
           eq(subscriptions.status, 'active'),
           gt(subscriptions.expiresAt, new Date()),
         ),
-      )
-      .limit(1);
+      );
 
-    if (activeSub.length === 0) {
+    if (activeRows.length === 0) {
       return {
         id: 'free',
         planId: 'free',
@@ -462,7 +562,7 @@ export class PaymentsService {
       };
     }
 
-    const sub = activeSub[0];
+    const sub = this.pickBestActive(activeRows);
     return {
       id: sub.id,
       planId: sub.plan.slug,
@@ -537,35 +637,74 @@ export class PaymentsService {
 
     const amountPaise = 2900;
     this.assertPayableAmount(amountPaise);
+
+    // Same idempotency rule as plan orders: never open a second gateway order
+    // for a contact that already has a live one.
+    const reusable = await this.findReusableOpenOrder({
+      userId,
+      planId: null,
+      targetProfileId,
+    });
+    if (reusable) {
+      return {
+        orderId: reusable.payment.providerOrderId,
+        redirectUrl: reusable.redirectUrl,
+        amount: amountPaise,
+        currency: 'INR',
+        targetProfileId,
+      };
+    }
+
     const [owner] = await this.db.select().from(users).where(eq(users.id, userId)).limit(1);
     const merchantOrderId = this.generateOrderId(profile.id);
     const frontendUrl = this.resolveFrontendUrl(origin);
     const redirectUrl =
       `${frontendUrl}/checkout/return?orderId=${encodeURIComponent(merchantOrderId)}` +
       `&targetProfileId=${encodeURIComponent(targetProfileId)}`;
-    const pay = await this.payOrder({
-      merchantOrderId,
-      amountPaise,
-      redirectUrl,
-      message: 'Astalakshimi contact unlock',
-      phone: this.optionalPhone(owner?.phone),
-      meta: { udf1: userId, udf3: targetProfileId, udf4: 'contact_unlock' },
-    });
 
-    await this.db.insert(payments).values({
-      userId,
-      amountPaise,
-      currency: 'INR',
-      provider: 'phonepe',
-      providerOrderId: merchantOrderId,
-      providerStatus: 'PENDING',
-      targetProfileId,
-      providerMetadata: {
-        orderId: pay.orderId,
-        expireAt: pay.expireAt,
-      },
-      status: 'created',
-    });
+    // Persist before calling PhonePe so a crash between the two can never leave
+    // a live provider order with no local record.
+    const [inserted] = await this.db
+      .insert(payments)
+      .values({
+        userId,
+        amountPaise,
+        currency: 'INR',
+        provider: 'phonepe',
+        providerOrderId: merchantOrderId,
+        providerStatus: 'PENDING',
+        targetProfileId,
+        providerMetadata: {},
+        status: 'created',
+      })
+      .returning({ id: payments.id });
+
+    let pay: { orderId: string; state: string; expireAt: number; redirectUrl: string };
+    try {
+      pay = await this.payOrder({
+        merchantOrderId,
+        amountPaise,
+        redirectUrl,
+        message: 'Astalakshimi contact unlock',
+        phone: this.optionalPhone(owner?.phone),
+        meta: { udf1: userId, udf3: targetProfileId, udf4: 'contact_unlock' },
+      });
+    } catch (err) {
+      await this.markOrderFailed(inserted.id, err);
+      throw err;
+    }
+
+    await this.db
+      .update(payments)
+      .set({
+        providerMetadata: {
+          orderId: pay.orderId,
+          expireAt: pay.expireAt,
+          redirectUrl: pay.redirectUrl,
+        },
+        updatedAt: new Date(),
+      })
+      .where(eq(payments.id, inserted.id));
 
     return {
       orderId: merchantOrderId,
@@ -730,7 +869,7 @@ export class PaymentsService {
       return { outcome: 'completed', state };
     }
 
-    if (state === 'FAILED' && payment.status !== 'captured') {
+    if (state === 'FAILED' && (payment.status === 'created' || payment.status === 'authorized')) {
       const reason = [latest?.errorCode || status.errorCode, latest?.detailedErrorCode || status.detailedErrorCode]
         .filter(Boolean)
         .join(' ') || 'Payment failed';
@@ -912,7 +1051,7 @@ export class PaymentsService {
         verifiedBy,
         updatedAt: new Date(),
       })
-      .where(and(eq(payments.id, paymentId), ne(payments.status, 'captured')))
+      .where(and(eq(payments.id, paymentId), inArray(payments.status, ['created', 'authorized'])))
       .returning({ id: payments.id });
     return updated.length > 0;
   }
@@ -941,20 +1080,44 @@ export class PaymentsService {
       if (existing) return;
     }
 
-    const startsAt = new Date();
-    const expiresAt = new Date();
-    expiresAt.setDate(expiresAt.getDate() + plan.durationDays);
+    const now = new Date();
 
-    await this.db
-      .update(subscriptions)
-      .set({ status: 'expired', expiresAt: new Date(), updatedAt: new Date() })
+    const actives = await this.db
+      .select({
+        id: subscriptions.id,
+        slug: plans.slug,
+        paymentId: subscriptions.paymentId,
+        expiresAt: subscriptions.expiresAt,
+      })
+      .from(subscriptions)
+      .innerJoin(plans, eq(subscriptions.planId, plans.id))
       .where(and(eq(subscriptions.userId, userId), eq(subscriptions.status, 'active')));
+
+    // Free launch grants (paymentId null) are never deactivated: the member
+    // keeps their free Silver even after upgrading, and falls back to it once
+    // a paid plan lapses. Only paid actives are retired here.
+    const paidActiveIds = actives.filter((row) => row.paymentId !== null).map((row) => row.id);
+    if (paidActiveIds.length > 0) {
+      await this.db
+        .update(subscriptions)
+        .set({ status: 'expired', expiresAt: now, updatedAt: now })
+        .where(inArray(subscriptions.id, paidActiveIds));
+    }
+
+    // Renewing the same paid plan extends the clock from the current expiry
+    // instead of restarting it, so remaining paid days are never lost.
+    const renewed = actives.find(
+      (row) => row.slug === plan.slug && row.paymentId !== null && row.expiresAt.getTime() > now.getTime(),
+    );
+    const base = renewed ? renewed.expiresAt : now;
+    const expiresAt = new Date(base.getTime());
+    expiresAt.setDate(expiresAt.getDate() + plan.durationDays);
 
     await this.db.insert(subscriptions).values({
       userId,
       planId: plan.id,
       paymentId: paymentId ?? null,
-      startsAt,
+      startsAt: now,
       expiresAt,
       status: 'active',
     });
@@ -1010,19 +1173,35 @@ export class PaymentsService {
   }
 
   private async handleRefund(payment: Payment) {
-    await this.db
-      .update(payments)
-      .set({ status: 'refunded', updatedAt: new Date() })
-      .where(eq(payments.id, payment.id));
+    // Only a fully refunded payment revokes the entitlement. Partial refunds
+    // (goodwill adjustments) keep the plan and keep the payment refundable for
+    // the remainder.
+    const refunds = await this.db
+      .select({ status: paymentRefunds.refundStatus, amount: paymentRefunds.refundAmountPaise })
+      .from(paymentRefunds)
+      .where(eq(paymentRefunds.paymentId, payment.id));
+    const completedPaise = refunds
+      .filter((refund) => refund.status === 'COMPLETED')
+      .reduce((sum, refund) => sum + refund.amount, 0);
+    const fullyRefunded = completedPaise >= payment.amountPaise;
 
-    if (payment.planId) {
+    if (fullyRefunded) {
       await this.db
-        .update(subscriptions)
-        .set({ status: 'expired', updatedAt: new Date() })
-        .where(and(eq(subscriptions.paymentId, payment.id), eq(subscriptions.status, 'active')));
+        .update(payments)
+        .set({ status: 'refunded', updatedAt: new Date() })
+        .where(eq(payments.id, payment.id));
+
+      if (payment.planId) {
+        await this.db
+          .update(subscriptions)
+          .set({ status: 'expired', updatedAt: new Date() })
+          .where(and(eq(subscriptions.paymentId, payment.id), eq(subscriptions.status, 'active')));
+      }
     }
     this.logger.warn(
-      `Refund processed for payment ${payment.id}; entitlement revoked if applicable`,
+      `Refund processed for payment ${payment.id}: ${completedPaise}/${payment.amountPaise} paise refunded; entitlement ${
+        fullyRefunded ? 'revoked' : 'kept (partial refund)'
+      }`,
     );
   }
 
@@ -1041,8 +1220,72 @@ export class PaymentsService {
     return owner?.phone ?? null;
   }
 
+  /**
+   * Terminal backstop used by reconciliation: an order past its expireAfter
+   * can no longer complete at the gateway, so close it locally instead of
+   * polling forever. Only 'created' rows move, so a late webhook that flips a
+   * paid order to COMPLETED still captures it normally.
+   */
+  async expireOrder(payment: Payment) {
+    await this.db
+      .update(payments)
+      .set({
+        status: 'failed',
+        providerStatus: 'EXPIRED',
+        failureReason: 'order expired',
+        updatedAt: new Date(),
+      })
+      .where(and(eq(payments.id, payment.id), eq(payments.status, 'created')));
+  }
+
+  private async findReusableOpenOrder(input: {
+    userId: string;
+    planId: string | null;
+    targetProfileId: string | null;
+  }): Promise<{ payment: Payment; redirectUrl: string } | null> {
+    // Reuse window is half the order lifetime: long enough that a double-click
+    // or quick retry lands on the same checkout, short enough that the stored
+    // redirect is still comfortably fresh.
+    const since = new Date(Date.now() - 30 * 60_000);
+    const [payment] = await this.db
+      .select()
+      .from(payments)
+      .where(
+        and(
+          eq(payments.userId, input.userId),
+          eq(payments.provider, 'phonepe'),
+          eq(payments.status, 'created'),
+          gte(payments.createdAt, since),
+          input.planId ? eq(payments.planId, input.planId) : isNull(payments.planId),
+          input.targetProfileId
+            ? eq(payments.targetProfileId, input.targetProfileId)
+            : isNull(payments.targetProfileId),
+        ),
+      )
+      .orderBy(desc(payments.createdAt))
+      .limit(1);
+    if (!payment) return null;
+    const redirectUrl = this.metadata(payment).redirectUrl;
+    if (typeof redirectUrl !== 'string' || !redirectUrl) return null;
+    return { payment, redirectUrl };
+  }
+
+  private async markOrderFailed(paymentId: string, error: unknown) {
+    const reason = (error instanceof Error ? error.message : String(error)).slice(0, 500);
+    await this.db
+      .update(payments)
+      .set({
+        status: 'failed',
+        providerStatus: 'FAILED',
+        failureReason: reason,
+        updatedAt: new Date(),
+      })
+      .where(eq(payments.id, paymentId));
+  }
+
   private generateOrderId(profileId: string): string {
-    return `pp_${profileId.substring(0, 8)}_${Date.now().toString(36)}`;
+    const nonce = Math.random().toString(36).slice(2, 8);
+    return `pp_${profileId.substring(0, 8)}_${Date.now().toString(36)}_${nonce}`;
   }
 
   private generateRefundId(paymentId: string): string {

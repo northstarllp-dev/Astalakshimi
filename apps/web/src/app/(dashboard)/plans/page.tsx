@@ -5,7 +5,7 @@ import { Badge } from "@/components/ui/badge"
 import * as React from "react"
 import Link from "next/link"
 import { Button } from "@/components/ui/button"
-import { getPlanById, MEMBERSHIP_PLANS, PLAN_FEATURE_MATRIX, CURRENT_PLAN_ID, isSilverLaunchOfferActive, featureCell, computeAddonPrice, DURATION_ADDONS, PLAN_IDS, consumePlanUpgradeNotice, type PlanId, type PlanUpgradeNotice } from "@/lib/plans"
+import { getPlanById, MEMBERSHIP_PLANS, PLAN_FEATURE_MATRIX, isSilverLaunchOfferActive, featureCell, consumePlanUpgradeNotice, type PlanId, type PlanUpgradeNotice } from "@/lib/plans"
 import { PlanCompare } from "@/components/plans/plan-compare"
 import { CurrentPlanStatusCard } from "@/components/dashboard/current-plan-status-card"
 import { planSelectSchema } from "@/lib/validation"
@@ -59,7 +59,6 @@ export default function PlansPage() {
   }, [currentPlanId])
 
   const current = getPlanById(currentPlanId)
-  const previewPlan = getPlanById(selectedCompare)
 
   const choosePlan = (planId: PlanId) => {
     const parsed = planSelectSchema.safeParse({ planId })

@@ -31,6 +31,7 @@ import {
   findMotherTongueByLabel,
 } from '@astalakshimi/reference';
 import { getApprovedPhotos, getOwnerPhotos, computeBlurDecision, isOwnedPhotoKey, photoPrivacyToBlur, photoBlurToPrivacy } from '../common/photo-access';
+import { SILVER_LAUNCH_OFFER_END, isSilverLaunchOfferActive } from '../common/launch-offer';
 import { LruCache } from '../common/cache/lru-cache';
 import { loadViewerContext } from '../matches/viewer-context';
 import { requiredFieldsComplete } from './required-fields-complete';
@@ -793,17 +794,16 @@ export class ProfilesService {
           .from(plans)
           .where(eq(plans.slug, 'silver'))
           .limit(1);
-        
-        const launchOfferEnd = new Date('2027-02-11T23:59:59.999Z');
+
         const now = new Date();
-        
-        if (silverPlan && now < launchOfferEnd) {
+
+        if (silverPlan && isSilverLaunchOfferActive(now)) {
           await tx.insert(subscriptions).values({
             userId,
             planId: silverPlan.id,
             status: 'active',
             startsAt: now,
-            expiresAt: launchOfferEnd,
+            expiresAt: SILVER_LAUNCH_OFFER_END,
           });
         }
       }

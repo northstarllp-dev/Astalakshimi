@@ -106,6 +106,13 @@ describe('PaymentsService (PhonePe)', () => {
     pricePaise: 29900,
     durationDays: 30,
   };
+  const goldPlan = {
+    id: 'plan-gold',
+    slug: 'gold',
+    name: 'Gold',
+    pricePaise: 49900,
+    durationDays: 180,
+  };
   const freePlan = {
     id: 'plan-free',
     slug: 'free',
@@ -113,7 +120,7 @@ describe('PaymentsService (PhonePe)', () => {
     pricePaise: 0,
     durationDays: 36500,
   };
-  const tinyPlan = { ...paidPlan, id: 'plan-tiny', pricePaise: 50 };
+  const tinyPlan = { ...goldPlan, id: 'plan-tiny', pricePaise: 50 };
   const owner = { id: 'user-1', email: 'ada@example.com', phone: '9876543210' };
   const createdPayment = {
     id: 'pay-1',
@@ -165,6 +172,7 @@ describe('PaymentsService (PhonePe)', () => {
       insert: jest.fn().mockReturnValue({
         values: jest.fn().mockReturnValue({
           onConflictDoNothing: jest.fn().mockResolvedValue(undefined),
+          returning: jest.fn().mockResolvedValue([{ id: 'pay-1' }]),
         }),
       }),
       update: jest.fn().mockReturnValue(updateChain),
@@ -207,20 +215,20 @@ describe('PaymentsService (PhonePe)', () => {
 
     it('rejects an amount under 100 paisa before pay', async () => {
       queueSelect(mockDb, [[profile], [tinyPlan], []]);
-      await expect(paymentsService.createOrder('user-1', 'silver')).rejects.toThrow(
+      await expect(paymentsService.createOrder('user-1', 'gold')).rejects.toThrow(
         'Payment amount must be at least 100 paisa',
       );
       expect(phonepe.pay).not.toHaveBeenCalled();
     });
 
-    it('pays in paisa and returns the PhonePe redirect unchanged', async () => {
-      queueSelect(mockDb, [[profile], [paidPlan], [], [owner]]);
-      const result = await paymentsService.createOrder('user-1', 'silver');
+    it('pays in paisa, persists the order before paying, and returns the redirect unchanged', async () => {
+      queueSelect(mockDb, [[profile], [goldPlan], [], [], [owner]]);
+      const result = await paymentsService.createOrder('user-1', 'gold');
       const request = phonepe.pay.mock.calls[0][0];
-      expect(request.amount).toBe(29900);
+      expect(request.amount).toBe(49900);
       expect(request.expireAfter).toBe(3600);
       expect(request.message).toBe('Astalakshimi plan');
-      expect(request.metaInfo).toMatchObject({ udf1: 'user-1', udf2: 'plan-silver', udf4: 'plan' });
+      expect(request.metaInfo).toMatchObject({ udf1: 'user-1', udf2: 'plan-gold', udf4: 'plan' });
       expect(request.metaInfo.udf3).toBeUndefined();
       expect(request.prefillUserLoginDetails).toMatchObject({ phoneNumber: '9876543210' });
       expect(result.redirectUrl).toBe('https://mercury-uat.phonepe.com/transact/token');
@@ -230,32 +238,76 @@ describe('PaymentsService (PhonePe)', () => {
       expect(inserted.provider).toBe('phonepe');
       expect(inserted.providerOrderId).toBe(result.orderId);
       expect(inserted.providerStatus).toBe('PENDING');
-      expect(inserted.providerMetadata).toEqual({ orderId: 'OMO1', expireAt: 1_700_000_000_000 });
+      expect(inserted.status).toBe('created');
+      expect(inserted.providerMetadata).toEqual({});
+      expect(sets).toHaveBeenCalledWith(
+        expect.objectContaining({
+          providerMetadata: {
+            orderId: 'OMO1',
+            expireAt: 1_700_000_000_000,
+            redirectUrl: 'https://mercury-uat.phonepe.com/transact/token',
+          },
+        }),
+      );
       expect(StandardCheckoutClient.getInstance).toHaveBeenCalled();
     });
 
-    it('does not insert or redirect when pay is not PENDING', async () => {
-      queueSelect(mockDb, [[profile], [paidPlan], [], [owner]]);
+    it('reuses the open order for the same plan instead of paying twice', async () => {
+      const open = {
+        ...createdPayment,
+        planId: goldPlan.id,
+        amountPaise: 49900,
+        providerMetadata: {
+          orderId: 'OMO1',
+          expireAt: 1_700_000_000_000,
+          redirectUrl: 'https://mercury-uat.phonepe.com/transact/token',
+        },
+      };
+      queueSelect(mockDb, [[profile], [goldPlan], [], [open]]);
+      const result = await paymentsService.createOrder('user-1', 'gold');
+      expect(phonepe.pay).not.toHaveBeenCalled();
+      expect(mockDb.insert).not.toHaveBeenCalled();
+      expect(result).toMatchObject({
+        orderId: 'pp_order_1',
+        redirectUrl: 'https://mercury-uat.phonepe.com/transact/token',
+        planSlug: 'gold',
+        amount: 49900,
+      });
+    });
+
+    it('marks the local order failed when pay is not PENDING', async () => {
+      queueSelect(mockDb, [[profile], [goldPlan], [], [], [owner]]);
       phonepe.pay.mockResolvedValue({
         orderId: 'OMO1',
         state: 'FAILED',
         expireAt: 1,
         redirectUrl: 'https://mercury-uat.phonepe.com/transact/token',
       });
-      await expect(paymentsService.createOrder('user-1', 'silver')).rejects.toThrow(BadRequestException);
-      expect(mockDb.insert).not.toHaveBeenCalled();
+      await expect(paymentsService.createOrder('user-1', 'gold')).rejects.toThrow(BadRequestException);
+      expect(mockDb.insert).toHaveBeenCalled();
+      expect(sets).toHaveBeenCalledWith(expect.objectContaining({ status: 'failed' }));
     });
 
-    it('does not insert when PhonePe returns no redirect', async () => {
-      queueSelect(mockDb, [[profile], [paidPlan], [], [owner]]);
+    it('marks the local order failed when the pay call throws', async () => {
+      queueSelect(mockDb, [[profile], [goldPlan], [], [], [owner]]);
+      phonepe.pay.mockRejectedValue(new PhonePeException('gateway unavailable', 502));
+      await expect(paymentsService.createOrder('user-1', 'gold')).rejects.toThrow(
+        'Failed to create payment order',
+      );
+      expect(sets).toHaveBeenCalledWith(expect.objectContaining({ status: 'failed' }));
+    });
+
+    it('marks the local order failed when PhonePe returns no redirect', async () => {
+      queueSelect(mockDb, [[profile], [goldPlan], [], [], [owner]]);
       phonepe.pay.mockResolvedValue({ orderId: 'OMO1', state: 'PENDING', expireAt: 1, redirectUrl: '' });
-      await expect(paymentsService.createOrder('user-1', 'silver')).rejects.toThrow(BadRequestException);
-      expect(mockDb.insert).not.toHaveBeenCalled();
+      await expect(paymentsService.createOrder('user-1', 'gold')).rejects.toThrow(BadRequestException);
+      expect(mockDb.insert).toHaveBeenCalled();
+      expect(sets).toHaveBeenCalledWith(expect.objectContaining({ status: 'failed' }));
     });
 
     it('omits the phone prefill when the profile has fewer than 10 digits', async () => {
-      queueSelect(mockDb, [[profile], [paidPlan], [], [{ ...owner, phone: '12345' }]]);
-      await paymentsService.createOrder('user-1', 'silver');
+      queueSelect(mockDb, [[profile], [goldPlan], [], [{ ...owner, phone: '12345' }]]);
+      await paymentsService.createOrder('user-1', 'gold');
       expect(phonepe.pay.mock.calls[0][0].prefillUserLoginDetails).toBeUndefined();
     });
 
@@ -274,31 +326,40 @@ describe('PaymentsService (PhonePe)', () => {
     });
 
     it('still charges for a paid Silver subscription they bought', async () => {
-      queueSelect(mockDb, [[profile], [paidPlan], [{ slug: 'silver', paymentId: 'pay-1' }], [owner]]);
+      queueSelect(mockDb, [[profile], [paidPlan], [{ slug: 'silver', paymentId: 'pay-1' }], [], [owner]]);
       const result = await paymentsService.createOrder('user-1', 'silver');
       expect(phonepe.pay).toHaveBeenCalled();
       expect(result).toMatchObject({ orderId: expect.stringContaining('pp_') });
     });
 
+    it('grants Silver free while the launch offer is running (no charge)', async () => {
+      queueSelect(mockDb, [[profile], [paidPlan], [], []]);
+      const result = await paymentsService.createOrder('user-1', 'silver');
+      expect(result).toMatchObject({ freeActivated: true, planSlug: 'silver', amount: 0 });
+      expect(phonepe.pay).not.toHaveBeenCalled();
+      const inserted = mockDb.insert.mock.results[0].value.values.mock.calls[0][0];
+      expect(inserted).toMatchObject({ planId: 'plan-silver', status: 'active', paymentId: null });
+    });
+
     it('returns the member to the origin site they are browsing', async () => {
-      queueSelect(mockDb, [[profile], [paidPlan], [], [owner]]);
-      await paymentsService.createOrder('user-1', 'silver', 'https://www.salmamatrimony.in');
+      queueSelect(mockDb, [[profile], [goldPlan], [], [], [owner]]);
+      await paymentsService.createOrder('user-1', 'gold', 'https://www.salmamatrimony.in');
       expect(phonepe.pay.mock.calls[0][0].redirectUrl).toMatch(
         /^https:\/\/www\.salmamatrimony\.in\/checkout\/return\?orderId=/,
       );
     });
 
     it('ignores an unknown origin and uses the configured frontend', async () => {
-      queueSelect(mockDb, [[profile], [paidPlan], [], [owner]]);
-      await paymentsService.createOrder('user-1', 'silver', 'https://evil.example.com');
+      queueSelect(mockDb, [[profile], [goldPlan], [], [], [owner]]);
+      await paymentsService.createOrder('user-1', 'gold', 'https://evil.example.com');
       expect(phonepe.pay.mock.calls[0][0].redirectUrl).toMatch(
         /^http:\/\/localhost:3000\/checkout\/return\?orderId=/,
       );
     });
 
     it('tolerates a trailing slash on the origin', async () => {
-      queueSelect(mockDb, [[profile], [paidPlan], [], [owner]]);
-      await paymentsService.createOrder('user-1', 'silver', 'https://salmamatrimony.in/');
+      queueSelect(mockDb, [[profile], [goldPlan], [], [], [owner]]);
+      await paymentsService.createOrder('user-1', 'gold', 'https://salmamatrimony.in/');
       expect(phonepe.pay.mock.calls[0][0].redirectUrl).toMatch(
         /^https:\/\/salmamatrimony\.in\/checkout\/return\?orderId=/,
       );
@@ -307,7 +368,7 @@ describe('PaymentsService (PhonePe)', () => {
 
   describe('createContactUnlockOrder', () => {
     it('pays 2900 paisa and stores the target profile', async () => {
-      queueSelect(mockDb, [[profile], [{ id: 'target-1' }], [], [owner]]);
+      queueSelect(mockDb, [[profile], [{ id: 'target-1' }], [], [], [owner]]);
       const result = await paymentsService.createContactUnlockOrder('user-1', 'target-1');
       const request = phonepe.pay.mock.calls[0][0];
       expect(request.amount).toBe(2900);
@@ -326,7 +387,7 @@ describe('PaymentsService (PhonePe)', () => {
       expect(inserted.provider).toBe('phonepe');
       expect(inserted.providerOrderId).toBe(result.orderId);
       expect(inserted.targetProfileId).toBe('target-1');
-      expect(inserted.providerMetadata).toEqual({ orderId: 'OMO1', expireAt: 1_700_000_000_000 });
+      expect(inserted.providerMetadata).toEqual({});
     });
 
     it('refuses a paid order for an already-unlocked contact', async () => {
@@ -339,7 +400,7 @@ describe('PaymentsService (PhonePe)', () => {
     });
 
     it('returns the member to the origin site they are browsing', async () => {
-      queueSelect(mockDb, [[profile], [{ id: 'target-1' }], [], [owner]]);
+      queueSelect(mockDb, [[profile], [{ id: 'target-1' }], [], [], [owner]]);
       await paymentsService.createContactUnlockOrder(
         'user-1',
         'target-1',
@@ -353,7 +414,7 @@ describe('PaymentsService (PhonePe)', () => {
 
   describe('verifyOrder', () => {
     it('grants once when the order state is COMPLETED', async () => {
-      queueSelect(mockDb, [[createdPayment], [paidPlan], [], [paidPlan]]);
+      queueSelect(mockDb, [[createdPayment], [paidPlan], [], [], [paidPlan]]);
       const result = await paymentsService.verifyOrder('user-1', 'pp_order_1');
       expect(result).toMatchObject({ success: true, planSlug: 'silver', status: 'COMPLETED' });
       expect(sets).toHaveBeenCalledWith(expect.objectContaining({
@@ -412,7 +473,7 @@ describe('PaymentsService (PhonePe)', () => {
     });
 
     it('grants from the root state when the status body has an unknown field', async () => {
-      queueSelect(mockDb, [[createdPayment], [paidPlan], [], [paidPlan]]);
+      queueSelect(mockDb, [[createdPayment], [paidPlan], [], [], [paidPlan]]);
       phonepe.getOrderStatus.mockResolvedValue({
         state: 'COMPLETED',
         amount: 29900,
@@ -475,7 +536,7 @@ describe('PaymentsService (PhonePe)', () => {
     });
 
     it('grants from event and payload only after getOrderStatus, ignoring type', async () => {
-      queueSelect(mockDb, [[], [createdPayment], [paidPlan], []]);
+      queueSelect(mockDb, [[], [createdPayment], [paidPlan], [], []]);
       const body = JSON.stringify({
         type: 'PG_ORDER_FAILED',
         event: 'checkout.order.completed',
@@ -511,6 +572,7 @@ describe('PaymentsService (PhonePe)', () => {
         [],
         [{ id: 'refund-row', paymentId: 'pay-1', refundId: 'rf_1' }],
         [{ ...createdPayment, status: 'captured', planId: paidPlan.id }],
+        [{ status: 'COMPLETED', amount: 29900 }],
       ]);
       phonepe.getRefundStatus.mockResolvedValue({ state: 'COMPLETED' });
       const body = JSON.stringify({
@@ -548,7 +610,7 @@ describe('PaymentsService (PhonePe)', () => {
     const captured = { ...createdPayment, status: 'captured', providerOrderId: 'pp_order_1' };
 
     it('sends originalMerchantOrderId and paisa', async () => {
-      queueSelect(mockDb, [[captured], []]);
+      queueSelect(mockDb, [[captured], [], []]);
       const result = await paymentsService.createRefund({
         paymentId: 'pay-1',
         refundAmountPaise: 29900,
@@ -563,7 +625,7 @@ describe('PaymentsService (PhonePe)', () => {
     });
 
     it('rejects an amount above the order or below 100 paisa', async () => {
-      queueSelect(mockDb, [[captured], [captured]]);
+      queueSelect(mockDb, [[captured]]);
       await expect(
         paymentsService.createRefund({
           paymentId: 'pay-1',
@@ -571,18 +633,19 @@ describe('PaymentsService (PhonePe)', () => {
           actorUserId: 'user-1',
         }),
       ).rejects.toThrow('Invalid refund amount');
+      queueSelect(mockDb, [[captured], []]);
       await expect(
         paymentsService.createRefund({
           paymentId: 'pay-1',
           refundAmountPaise: 30000,
           actorUserId: 'user-1',
         }),
-      ).rejects.toThrow('Invalid refund amount');
+      ).rejects.toThrow('still refundable');
       expect(phonepe.refund).not.toHaveBeenCalled();
     });
 
     it('blocks a second refund while one is CONFIRMED', async () => {
-      queueSelect(mockDb, [[captured], [{ id: 'open-refund' }]]);
+      queueSelect(mockDb, [[captured], [], [{ id: 'open-refund' }]]);
       await expect(
         paymentsService.createRefund({
           paymentId: 'pay-1',
@@ -594,14 +657,14 @@ describe('PaymentsService (PhonePe)', () => {
     });
 
     it('uses a new merchantRefundId after a FAILED refund', async () => {
-      queueSelect(mockDb, [[captured], []]);
+      queueSelect(mockDb, [[captured], [], []]);
       phonepe.refund.mockResolvedValueOnce({ refundId: 'OMR1', state: 'FAILED' });
       await paymentsService.createRefund({
         paymentId: 'pay-1',
         refundAmountPaise: 29900,
         actorUserId: 'user-1',
       });
-      queueSelect(mockDb, [[captured], []]);
+      queueSelect(mockDb, [[captured], [], []]);
       phonepe.refund.mockResolvedValueOnce({ refundId: 'OMR2', state: 'PENDING' });
       await paymentsService.createRefund({
         paymentId: 'pay-1',
@@ -612,6 +675,118 @@ describe('PaymentsService (PhonePe)', () => {
       const second = phonepe.refund.mock.calls[1][0].merchantRefundId;
       expect(first).not.toBe(second);
       expect(sets).not.toHaveBeenCalledWith(expect.objectContaining({ status: 'refunded' }));
+    });
+  });
+
+  describe('subscription lifecycle', () => {
+    const goldPlan = { id: 'plan-gold', slug: 'gold', name: 'Gold', pricePaise: 49900, durationDays: 180 };
+
+    it('keeps the free launch grant when a paid plan is captured', async () => {
+      const goldPayment = { ...createdPayment, planId: goldPlan.id };
+      queueSelect(mockDb, [
+        [goldPayment],
+        [goldPlan],
+        [],
+        [{ id: 'sub-launch', slug: 'silver', paymentId: null, expiresAt: new Date(Date.now() + 86_400_000) }],
+        [goldPlan],
+      ]);
+      await paymentsService.verifyOrder('user-1', 'pp_order_1');
+      const expiredSets = sets.mock.calls.filter(([arg]) => arg && arg.status === 'expired');
+      expect(expiredSets).toHaveLength(0);
+      const inserted = mockDb.insert.mock.results[0].value.values.mock.calls[0][0];
+      expect(inserted).toMatchObject({ planId: 'plan-gold', status: 'active', paymentId: 'pay-1' });
+    });
+
+    it('retires other paid subscriptions when a new plan is captured', async () => {
+      const goldPayment = { ...createdPayment, planId: goldPlan.id };
+      queueSelect(mockDb, [
+        [goldPayment],
+        [goldPlan],
+        [],
+        [{ id: 'sub-silver', slug: 'silver', paymentId: 'pay-0', expiresAt: new Date(Date.now() + 86_400_000) }],
+        [goldPlan],
+      ]);
+      await paymentsService.verifyOrder('user-1', 'pp_order_1');
+      expect(sets).toHaveBeenCalledWith(expect.objectContaining({ status: 'expired' }));
+    });
+
+    it('extends a renewal from the current expiry instead of restarting it', async () => {
+      const future = new Date(Date.now() + 80 * 86_400_000);
+      queueSelect(mockDb, [
+        [createdPayment],
+        [paidPlan],
+        [],
+        [{ id: 'sub-silver', slug: 'silver', paymentId: 'pay-0', expiresAt: future }],
+        [paidPlan],
+      ]);
+      await paymentsService.verifyOrder('user-1', 'pp_order_1');
+      const inserted = mockDb.insert.mock.results[0].value.values.mock.calls[0][0];
+      const expected = new Date(future.getTime() + 30 * 86_400_000);
+      expect(inserted.expiresAt.getTime()).toBeGreaterThanOrEqual(expected.getTime() - 1000);
+      expect(inserted.expiresAt.getTime()).toBeLessThanOrEqual(expected.getTime() + 1000);
+    });
+
+    it('keeps the entitlement on a partial refund and revokes it only when fully refunded', async () => {
+      const captured = { ...createdPayment, status: 'captured' };
+      queueSelect(mockDb, [
+        [captured],
+        [{ status: 'COMPLETED', amount: 14950 }],
+        [],
+        [{ status: 'COMPLETED', amount: 14950 }, { status: 'COMPLETED', amount: 10000 }],
+      ]);
+      phonepe.refund.mockResolvedValueOnce({ refundId: 'OMR1', state: 'COMPLETED' });
+      await paymentsService.createRefund({
+        paymentId: 'pay-1',
+        refundAmountPaise: 10000,
+        actorUserId: 'admin-1',
+      });
+      // 14950 + 10000 < 29900 — nothing should be revoked.
+      expect(sets).not.toHaveBeenCalledWith(expect.objectContaining({ status: 'refunded' }));
+      expect(sets).not.toHaveBeenCalledWith(expect.objectContaining({ status: 'expired' }));
+
+      queueSelect(mockDb, [
+        [captured],
+        [{ status: 'COMPLETED', amount: 14950 }, { status: 'COMPLETED', amount: 10000 }],
+        [],
+        [{ status: 'COMPLETED', amount: 14950 }, { status: 'COMPLETED', amount: 10000 }, { status: 'COMPLETED', amount: 4950 }],
+      ]);
+      phonepe.refund.mockResolvedValueOnce({ refundId: 'OMR2', state: 'COMPLETED' });
+      await paymentsService.createRefund({
+        paymentId: 'pay-1',
+        refundAmountPaise: 4950,
+        actorUserId: 'admin-1',
+      });
+      // 14950 + 10000 + 4950 = 29900 — fully refunded, entitlement revoked.
+      expect(sets).toHaveBeenCalledWith(expect.objectContaining({ status: 'refunded' }));
+      expect(sets).toHaveBeenCalledWith(expect.objectContaining({ status: 'expired' }));
+    });
+  });
+
+  describe('getUserSubscription', () => {
+    it('picks the highest-tier active subscription deterministically', async () => {
+      const rows = [
+        {
+          id: 'sub-launch',
+          planId: 'plan-silver',
+          paymentId: null,
+          status: 'active',
+          startsAt: new Date(),
+          expiresAt: new Date(Date.now() + 86_400_000),
+          plan: { slug: 'silver', name: 'Silver' },
+        },
+        {
+          id: 'sub-gold',
+          planId: 'plan-gold',
+          paymentId: 'pay-1',
+          status: 'active',
+          startsAt: new Date(),
+          expiresAt: new Date(Date.now() + 180 * 86_400_000),
+          plan: { slug: 'gold', name: 'Gold' },
+        },
+      ];
+      queueSelect(mockDb, [rows]);
+      const result = await paymentsService.getUserSubscription('user-1');
+      expect(result).toMatchObject({ planSlug: 'gold', id: 'sub-gold' });
     });
   });
 

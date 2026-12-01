@@ -17,7 +17,8 @@ import {
   notifications,
   payments,
 } from '@astalakshimi/database';
-import { eq, inArray, and, sql } from 'drizzle-orm';
+import { eq, inArray, and, sql, isNotNull } from 'drizzle-orm';
+import { SILVER_LAUNCH_OFFER_END, isSilverLaunchOfferActive } from '../common/launch-offer';
 import type { AdminCreateProfileInput } from '@astalakshimi/validation';
 import { NotificationsService } from '../notifications/notifications.service';
 import { S3Provider } from '../media/providers/s3.provider';
@@ -631,8 +632,7 @@ export class AdminService {
       });
 
       let finalPlanId = input.planId || 'free';
-      const launchOfferEnd = new Date('2027-02-11T23:59:59.999Z');
-      const isWithinLaunchOffer = now < launchOfferEnd;
+      const isWithinLaunchOffer = isSilverLaunchOfferActive(now);
 
       if (finalPlanId === 'free' && isWithinLaunchOffer) {
         finalPlanId = 'silver';
@@ -640,18 +640,31 @@ export class AdminService {
 
       if (finalPlanId !== 'free') {
         const [plan] = await tx.select().from(plans).where(eq(plans.slug, finalPlanId)).limit(1);
-        
+
         if (plan) {
           let startsAt = now;
           let expiresAt = new Date(now);
 
           if (finalPlanId === 'silver' && isWithinLaunchOffer && (input.planId === 'free' || !input.planId)) {
             // Default launch offer upgrade
-            expiresAt = launchOfferEnd;
+            expiresAt = SILVER_LAUNCH_OFFER_END;
           } else {
             // Standard paid plan (offline payment)
             expiresAt.setDate(startsAt.getDate() + plan.durationDays);
           }
+
+          // Retire other paid active subscriptions so the member never ends up
+          // with two conflicting active rows. Free launch grants stay untouched.
+          await tx
+            .update(subscriptions)
+            .set({ status: 'expired', expiresAt: now, updatedAt: now })
+            .where(
+              and(
+                eq(subscriptions.userId, userId),
+                eq(subscriptions.status, 'active'),
+                isNotNull(subscriptions.paymentId),
+              ),
+            );
 
           await tx.insert(subscriptions).values({
             userId,

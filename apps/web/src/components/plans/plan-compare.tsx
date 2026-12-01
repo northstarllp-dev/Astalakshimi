@@ -56,11 +56,16 @@ export function PlanCompare({ currentPlanId, selectedPlanId, onSelect, onChoose 
                   className={cn(
                     "cursor-pointer rounded-full px-1.5 py-1 font-medium tracking-wide transition-colors",
                     selectedPlanId === plan.id
-                      ? "text-primary"
-                      : "text-gold hover:text-primary"
+                      ? "text-primary underline decoration-primary/40 underline-offset-4 hover:text-primary"
+                      : "text-gold hover:text-primary",
                   )}
                 >
                   {plan.name}
+                  {currentPlanId === plan.id && (
+                    <span className="ml-1.5 rounded-full bg-muted px-1.5 py-0.5 align-middle text-[9px] font-bold uppercase tracking-wider text-muted-foreground">
+                      Current
+                    </span>
+                  )}
                 </button>
               </React.Fragment>
             ))}
@@ -76,6 +81,10 @@ export function PlanCompare({ currentPlanId, selectedPlanId, onSelect, onChoose 
               const isGold = plan.id === "gold"
               const isPlatinum = plan.id === "platinum"
               const isDiamond = plan.id === "diamond"
+              const tierOf = (id: PlanId) => TIER_ORDER.indexOf(id)
+              const isBelowCurrent = tierOf(plan.id) < tierOf(currentPlanId)
+              // During the launch offer Silver costs nothing — never advertise ₹299.
+              const isSilverFreeOffer = isSilver && isSilverLaunchOfferActive()
 
               return (
                 <article
@@ -131,10 +140,10 @@ export function PlanCompare({ currentPlanId, selectedPlanId, onSelect, onChoose 
                           isGold ? "text-gold" : "text-foreground"
                         )}
                       >
-                        {plan.price}
+                        {isSilverFreeOffer ? "Free" : plan.price}
                       </span>
                       <span className="text-[11px] font-medium leading-tight text-muted-foreground">
-                        / {plan.period}
+                        / {isSilverFreeOffer ? "till 11 Feb 2027" : plan.period}
                       </span>
                     </p>
 
@@ -163,6 +172,15 @@ export function PlanCompare({ currentPlanId, selectedPlanId, onSelect, onChoose 
                         >
                           Current plan
                         </Button>
+                      ) : isBelowCurrent ? (
+                        <Button
+                          variant="ghost"
+                          className="h-11 w-full text-muted-foreground"
+                          disabled
+                          onClick={(event) => event.stopPropagation()}
+                        >
+                          Included in your plan
+                        </Button>
                       ) : (
                         <Button
                           variant={isGold ? "secondary" : "outline"}
@@ -175,13 +193,9 @@ export function PlanCompare({ currentPlanId, selectedPlanId, onSelect, onChoose 
                             onChoose(plan.id)
                           }}
                         >
-                          {TIER_ORDER.indexOf(plan.id) > TIER_ORDER.indexOf(currentPlanId)
-                            ? plan.id === "silver" && isSilverLaunchOfferActive()
-                              ? "Get Silver Free"
-                              : `Upgrade to ${plan.name}`
-                            : plan.id === "free"
-                              ? "Start free"
-                              : `Switch to ${plan.name}`}
+                          {plan.id === "silver" && isSilverLaunchOfferActive()
+                            ? "Get Silver Free"
+                            : `Upgrade to ${plan.name}`}
                         </Button>
                       )}
                     </div>
