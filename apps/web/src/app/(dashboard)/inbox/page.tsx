@@ -384,10 +384,11 @@ function InboxPageInner() {
                     >
                       <input
                         type="text"
+                        enterKeyHint="send"
                         value={inputMessage}
                         onChange={(e) => setInputMessage(e.target.value)}
                         placeholder={`Message ${selectedConnection.profile?.fullName || "match"}...`}
-                        className="flex-1 rounded-xl border border-input bg-card px-3.5 py-2 text-sm outline-none transition focus:border-primary focus:ring-1 focus:ring-primary"
+                        className="flex-1 rounded-xl border border-input bg-card px-3.5 py-2 text-base md:text-sm outline-none transition focus:border-primary focus:ring-1 focus:ring-primary"
                       />
                       <Button
                         type="submit"

@@ -7,6 +7,7 @@ import { Logo } from "@/components/ui/logo"
 import { Button } from "@/components/ui/button"
 import { Menu, X } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { PwaInstallButton } from "@/components/pwa/pwa-install-ui"
 
 export function SiteHeader({ variant = "marketing" }: { variant?: "marketing" | "auth" }) {
   const pathname = usePathname()
@@ -44,6 +45,7 @@ export function SiteHeader({ variant = "marketing" }: { variant?: "marketing" | 
         )}
 
         <div className="hidden items-center gap-2 md:flex">
+          <PwaInstallButton />
           <Link href="/login">
             <Button variant="ghost" className="text-foreground/70 hover:text-primary">
               Login
@@ -54,14 +56,17 @@ export function SiteHeader({ variant = "marketing" }: { variant?: "marketing" | 
           </Link>
         </div>
 
-        <button
-          type="button"
-          className="tap-target inline-flex items-center justify-center rounded-full border border-secondary/25 bg-card md:hidden"
-          onClick={() => setOpen((v) => !v)}
-          aria-label={open ? "Close menu" : "Open menu"}
-        >
-          {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
-        </button>
+        <div className="flex items-center gap-2 md:hidden">
+          <PwaInstallButton compact />
+          <button
+            type="button"
+            className="tap-target inline-flex items-center justify-center rounded-full border border-secondary/25 bg-card"
+            onClick={() => setOpen((v) => !v)}
+            aria-label={open ? "Close menu" : "Open menu"}
+          >
+            {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+          </button>
+        </div>
       </div>
 
       {/* Gold bottom rule */}
@@ -89,6 +94,7 @@ export function SiteHeader({ variant = "marketing" }: { variant?: "marketing" | 
               Register free →
             </Button>
           </Link>
+          <PwaInstallButton className="mt-2 w-full justify-center" />
         </nav>
       </div>
     </header>

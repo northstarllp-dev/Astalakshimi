@@ -3,6 +3,9 @@ import { Cormorant_Garamond, Mukta, Tiro_Tamil } from "next/font/google"
 import { QueryProvider } from "@/providers/query-provider"
 import { AppToaster } from "@/components/ui/app-toast"
 import { PwaRegistration } from "@/components/pwa/pwa-registration"
+import { PwaInstallProvider } from "@/components/pwa/pwa-install-provider"
+import { PwaFloatingInstallBar } from "@/components/pwa/pwa-install-ui"
+import { NetworkStatusBanner } from "@/components/pwa/network-status-banner"
 import { MobileKeyboardManager } from "@/components/layout/mobile-keyboard-manager"
 import "./globals.css"
 
@@ -73,10 +76,14 @@ export default function RootLayout({
     >
       <body className="kolam-surface antialiased min-h-dvh bg-background text-foreground">
         <QueryProvider>
-          <MobileKeyboardManager />
-          <AppToaster />
-          <PwaRegistration />
-          {children}
+          <PwaInstallProvider>
+            <MobileKeyboardManager />
+            <NetworkStatusBanner />
+            <AppToaster />
+            <PwaRegistration />
+            {children}
+            <PwaFloatingInstallBar />
+          </PwaInstallProvider>
         </QueryProvider>
       </body>
     </html>

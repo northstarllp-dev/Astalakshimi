@@ -44,6 +44,7 @@ import { CurrentPlanStatusCard } from "@/components/dashboard/current-plan-statu
 import { ContactQuotaBanner } from "@/components/dashboard/contact-quota-banner"
 import { HomeEntrance } from "@/components/dashboard/home-entrance"
 import { InterestQuotaBanner } from "@/components/dashboard/interest-quota-banner"
+import { PwaInstallBanner } from "@/components/pwa/pwa-install-ui"
 
 function InboxTile({
   label,
@@ -202,6 +203,7 @@ export default function HomePage() {
 
   return (
     <main className="animate-in mx-auto max-w-6xl px-3 py-4 sm:px-4 md:py-6">
+      <PwaInstallBanner className="mb-4" />
       <div className="mb-5 flex flex-col gap-4">
         <div className="flex items-center gap-3">
           <span className="relative h-12 w-12 shrink-0 overflow-hidden rounded-md border border-border bg-muted">

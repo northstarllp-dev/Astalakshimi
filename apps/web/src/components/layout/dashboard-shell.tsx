@@ -12,6 +12,7 @@ import { getPrimaryPhotoSrc } from "@/lib/profile-store"
 import { cn } from "@/lib/utils"
 import { Bell, Search } from "lucide-react"
 import { ContactUnlockModal } from "./contact-unlock-modal"
+import { PwaInstallButton } from "@/components/pwa/pwa-install-ui"
 
 const desktopLinks = [
   { href: "/home", label: "Home", match: (p: string) => p === "/home" },
@@ -61,6 +62,8 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
             ))}
           </nav>
           <div className="flex items-center gap-2">
+            <PwaInstallButton className="hidden sm:inline-flex" />
+            <PwaInstallButton compact className="sm:hidden" />
             <Link
               href="/dashboard"
               className="tap-target inline-flex items-center justify-center rounded-full border border-border bg-card md:hidden"

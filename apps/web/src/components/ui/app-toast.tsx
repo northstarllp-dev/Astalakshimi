@@ -115,7 +115,7 @@ export function AppToaster() {
     <div
       aria-live="polite"
       aria-label="Notifications"
-      className="pointer-events-none fixed inset-x-0 top-4 z-[9998] flex flex-col items-center gap-2 px-3 sm:items-end sm:px-6"
+      className="pointer-events-none fixed inset-x-0 top-[max(1rem,env(safe-area-inset-top))] z-[9998] flex flex-col items-center gap-2 px-3 sm:items-end sm:px-6"
     >
       {toasts.map((toast) => {
         const style = VARIANT_STYLES[toast.variant ?? "default"]

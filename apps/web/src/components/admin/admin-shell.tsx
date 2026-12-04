@@ -91,7 +91,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
       </main>
 
       <nav
-        className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-[#fffbf4]/95 backdrop-blur-md md:hidden safe-bottom"
+        className="mobile-bottom-nav fixed inset-x-0 bottom-0 z-40 border-t border-border bg-[#fffbf4]/95 backdrop-blur-md md:hidden safe-bottom"
         aria-label="Admin sections"
       >
         <div className={cn(

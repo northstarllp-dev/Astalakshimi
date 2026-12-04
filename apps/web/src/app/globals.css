@@ -349,10 +349,15 @@
     bottom: auto !important;
   }
 
+  html[data-keyboard-open="true"] .safe-bottom {
+    padding-bottom: 0 !important;
+  }
+
   /* Prevent iOS Safari auto-zoom on inputs smaller than 16px */
   input,
   textarea,
   select {
     font-size: 16px;
+    scroll-margin-top: 5.5rem;
   }
 }

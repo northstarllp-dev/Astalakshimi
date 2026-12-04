@@ -13,6 +13,7 @@ import { useProfileQuery } from "@/hooks/queries"
 import { emptySignupData, VERIFICATION_SLA_HOURS, formatSiblings, getPrimaryPhotoSrc, PHOTO_PRIVACY } from "@/lib/profile-store"
 import { CompletenessRing } from "@/components/profile/completeness-ring"
 import { getProfileCompletenessStats, getRequiredFieldEditHash } from "@/lib/portal-access"
+import { PwaInstallBanner } from "@/components/pwa/pwa-install-ui"
 import {
   AlertCircle,
   CheckCircle2,
@@ -136,6 +137,7 @@ export default function MyProfilePage() {
 
   return (
     <main className="mx-auto max-w-4xl space-y-5 px-3 py-5 sm:px-4 md:py-8">
+      <PwaInstallBanner ignoreDismissed />
       <section className="overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
         <div className="h-1 bg-primary" aria-hidden="true" />
         <div className="px-4 pt-5 sm:px-6 sm:pt-6">

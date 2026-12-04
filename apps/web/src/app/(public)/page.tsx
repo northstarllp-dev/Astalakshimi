@@ -5,6 +5,7 @@ import { SiteFooter } from "@/components/layout/site-footer"
 import { HeroRegisterCard } from "@/components/landing/hero-register-card"
 import { HeroFreeSearchCountdown } from "@/components/landing/hero-free-search-countdown"
 import { LaunchSplashWrapper } from "@/components/landing/launch-splash-wrapper"
+import { PwaInstallBanner } from "@/components/pwa/pwa-install-ui"
 import { Button } from "@/components/ui/button"
 import { IMAGES } from "@/lib/images"
 import { MEMBERSHIP_PLANS } from "@/lib/plans"
@@ -163,6 +164,10 @@ export default function LandingPage() {
           </div>
         </div>
       </section>
+
+      <div className="mx-auto w-full max-w-5xl px-4 py-5">
+        <PwaInstallBanner />
+      </div>
 
       <section className="relative border-y border-secondary/20 bg-card/90">
         <div className="gold-rule absolute inset-x-0 top-0" />

@@ -88,6 +88,7 @@ export function MobileKeyboardManager() {
     const updateViewportVars = () => {
       const vv = window.visualViewport
       const vvHeight = vv ? vv.height : window.innerHeight
+      const vvTop = vv ? vv.offsetTop : 0
       const mobile = isMobileViewport()
 
       if (!isTextEditableElement(document.activeElement)) {
@@ -98,8 +99,11 @@ export function MobileKeyboardManager() {
       const heightShrunk =
         vvHeight < window.innerHeight * 0.82 || maxHeight - vvHeight > 120
       const keyboardOpen = mobile && (heightShrunk || activeIsText)
+      const kbHeight = Math.max(0, Math.round(maxHeight - vvHeight))
 
       root.style.setProperty("--vvh", `${Math.round(vvHeight)}px`)
+      root.style.setProperty("--vv-top", `${Math.round(vvTop)}px`)
+      root.style.setProperty("--vv-kb", `${kbHeight}px`)
       // Leave room for sticky header (~68px) + search input (~44px) + padding
       const popoverMax = Math.max(110, Math.min(240, Math.floor(vvHeight - 165)))
       root.style.setProperty("--vv-popover-max-h", `${popoverMax}px`)
@@ -125,7 +129,15 @@ export function MobileKeyboardManager() {
       // If typing inside a Popover's CommandInput, align the popover wrapper near the top
       // so both the search box and dropdown results sit cleanly above the keyboard.
       const popover = active.closest('[data-slot="popover-content"]') as HTMLElement | null
-      const targetEl: HTMLElement = popover ?? active
+      // Otherwise prefer aligning the compact field group (label + input + error) if small.
+      const fieldWrapper = !popover
+        ? (active.closest(".space-y-2, .space-y-1\\.5, .space-y-1") as HTMLElement | null)
+        : null
+      const useWrapper =
+        fieldWrapper && fieldWrapper.getBoundingClientRect().height < 180
+          ? fieldWrapper
+          : null
+      const targetEl: HTMLElement = popover ?? useWrapper ?? active
 
       // If inside a scrollable dialog/container (not the main page), scroll that container.
       const scrollableAncestor = findScrollableAncestor(targetEl)
@@ -204,6 +216,7 @@ export function MobileKeyboardManager() {
     document.addEventListener("focusin", handleFocusIn, { passive: true })
     document.addEventListener("focusout", handleFocusOut, { passive: true })
     window.visualViewport?.addEventListener("resize", handleViewportChange, { passive: true })
+    window.visualViewport?.addEventListener("scroll", updateViewportVars, { passive: true })
     window.addEventListener("resize", updateViewportVars, { passive: true })
 
     return () => {
@@ -212,6 +225,7 @@ export function MobileKeyboardManager() {
       document.removeEventListener("focusin", handleFocusIn)
       document.removeEventListener("focusout", handleFocusOut)
       window.visualViewport?.removeEventListener("resize", handleViewportChange)
+      window.visualViewport?.removeEventListener("scroll", updateViewportVars)
       window.removeEventListener("resize", updateViewportVars)
       root.removeAttribute("data-keyboard-open")
     }
